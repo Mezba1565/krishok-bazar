@@ -1,5 +1,5 @@
 // Admin panel: platform numbers, hub order flow, farmer verification, fair price bands, fees, audit log.
-import { api, h, $, taka, num, date, guard, errMsg, toast, STATUS, CATEGORY, districts, districtBn, timeline } from './common.js';
+import { api, h, $, taka, num, date, guard, errMsg, toast, STATUS, CATEGORY, districts, districtBn, timeline, page } from './common.js';
 
 let districtMap = {};
 
@@ -10,7 +10,7 @@ const ACTION = {
 };
 const NEXT_LABEL = { confirmed: 'নিশ্চিত করুন', picked_up: 'হাবে পৌঁছেছে', delivered: 'ডেলিভারি হয়েছে', cancelled: 'বাতিল' };
 
-init();
+export default page(init);
 
 async function init() {
   const user = await guard('admin', 'admin');

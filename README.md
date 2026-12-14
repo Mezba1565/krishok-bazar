@@ -45,6 +45,14 @@ Demo logins:
 
 Reference market prices in the demo data are sample values. Phase 2 imports DAM's daily market prices.
 
+## Browser demo
+
+`demo/` builds a version that runs entirely in the browser: the same server code answers `/api` calls inside the page, on sql.js, and the pages switch by URL hash. Data stays in that browser's localStorage.
+
+```bash
+cd demo && npm install && npm run build   # output in demo/dist
+```
+
 ## Tech
 
 - Node.js + Express 5, `node:sqlite` (one file at `data/krishok-bazar.db`)

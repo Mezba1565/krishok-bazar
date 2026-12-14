@@ -1,12 +1,12 @@
 // Buyer's orders: status timeline, where each taka went, cancel while pending.
-import { api, h, $, taka, num, date, guard, errMsg, toast, STATUS, timeline } from './common.js';
+import { api, h, $, taka, num, date, guard, errMsg, toast, STATUS, timeline, query, page } from './common.js';
 
-init();
+export default page(init);
 
 async function init() {
   const user = await guard('buyer', 'orders');
   if (!user) return;
-  const newId = new URLSearchParams(location.search).get('new');
+  const newId = query().get('new');
   if (newId) {
     $('#msg').replaceChildren(h('div', { class: 'alert ok' },
       `অর্ডার #${num(Number(newId))} নেওয়া হয়েছে। জেলা হাব কৃষকের কাছ থেকে সংগ্রহ করে পৌঁছে দেবে। টাকা দেবেন ডেলিভারির সময়।`));

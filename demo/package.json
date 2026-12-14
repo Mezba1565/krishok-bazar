@@ -1,0 +1,13 @@
+{
+  "name": "krishok-bazar-demo",
+  "private": true,
+  "description": "Builds a browser demo: the real server code runs inside the page on sql.js (loaded from jsDelivr).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "sql.js": "^1.13.0"
+  }
+}

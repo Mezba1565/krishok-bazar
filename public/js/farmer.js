@@ -1,10 +1,10 @@
 // Farmer dashboard: earnings, add a listing with a live fair price preview, edit listings, see orders.
-import { api, h, $, taka, kg, num, date, guard, errMsg, toast, STATUS } from './common.js';
+import { api, h, $, taka, kg, num, date, guard, errMsg, toast, STATUS, page } from './common.js';
 
 let crops = [];
 let settings;
 
-init();
+export default page(init);
 
 async function init() {
   const user = await guard('farmer', 'farmer');

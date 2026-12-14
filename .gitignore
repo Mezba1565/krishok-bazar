@@ -2,3 +2,5 @@ node_modules/
 data/*.db
 data/*.db-*
 .env
+demo/node_modules/
+demo/dist/

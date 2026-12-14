@@ -1,5 +1,20 @@
 // Shared helpers for every page: API calls, safe DOM building, Bangla formatting, header, cart.
 
+// Navigation goes through `nav` so the same pages can also run as a one-page demo (see demo/).
+export const nav = {
+  go(url) { location.href = url; },
+  query() { return new URLSearchParams(location.search); },
+  path() { return location.pathname; },
+};
+export const go = url => nav.go(url);
+export const query = () => nav.query();
+
+// Each page module ends with page(init): it runs at once on a normal page; the demo router runs it instead.
+export function page(init) {
+  if (!globalThis.KB_DEMO) init();
+  return init;
+}
+
 export async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(`/api${path}`, {
     method,
@@ -144,7 +159,9 @@ export async function me() {
   return current;
 }
 
+let cartListening = false;
 export async function header(active) {
+  current = undefined; // always ask the server who is logged in
   const user = await me().catch(() => null);
   const links = [['/', 'বাজার', 'market']];
   if (user?.role === 'buyer') links.push(['/orders', 'আমার অর্ডার', 'orders']);
@@ -158,7 +175,7 @@ export async function header(active) {
       h('span', { class: 'who' }, `${user.name} (${roleBn[user.role]})`),
       h('button', {
         class: 'btn ghost small',
-        onclick: async () => { await api('/auth/logout', { method: 'POST' }); location.href = '/'; },
+        onclick: async () => { await api('/auth/logout', { method: 'POST' }); go('/'); },
       }, 'লগআউট'),
     ]
     : [h('a', { class: 'btn ghost small', href: '/login' }, 'লগইন'), h('a', { class: 'btn small', href: '/register' }, 'রেজিস্টার')];
@@ -166,7 +183,13 @@ export async function header(active) {
   if (!user || user.role === 'buyer') {
     const count = h('span', { class: 'cart-count', id: 'cart-count' }, num(cart.count()));
     right.unshift(h('button', { class: 'btn ghost small cart-btn', id: 'open-cart', 'aria-label': 'কার্ট' }, '🛒 কার্ট', count));
-    document.addEventListener('cart-change', () => { count.textContent = num(cart.count()); });
+    if (!cartListening) {
+      cartListening = true;
+      document.addEventListener('cart-change', () => {
+        const el = document.getElementById('cart-count');
+        if (el) el.textContent = num(cart.count());
+      });
+    }
   }
 
   const bar = h('div', { class: 'bar' },
@@ -178,8 +201,8 @@ export async function header(active) {
   const cartBtn = document.getElementById('open-cart');
   if (cartBtn) {
     cartBtn.addEventListener('click', () => {
-      if (location.pathname === '/' || location.pathname === '/index.html') document.dispatchEvent(new Event('open-cart'));
-      else location.href = '/?cart=1';
+      if (['/', '/index.html'].includes(nav.path())) document.dispatchEvent(new Event('open-cart'));
+      else go('/?cart=1');
     });
   }
   return user;
@@ -188,7 +211,7 @@ export async function header(active) {
 // Send people who are not allowed on a page back to login.
 export async function guard(role, active) {
   const user = await header(active);
-  if (!user) { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; return null; }
-  if (role && user.role !== role) { location.href = '/'; return null; }
+  if (!user) { go(`/login?next=${encodeURIComponent(nav.path())}`); return null; }
+  if (role && user.role !== role) { go('/'); return null; }
   return user;
 }

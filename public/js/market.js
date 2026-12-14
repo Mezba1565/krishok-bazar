@@ -1,10 +1,11 @@
 // Home page: impact numbers, product browsing with the price breakdown, cart and checkout.
-import { api, h, $, taka, kg, num, date, CATEGORY, header, me, cart, errMsg, toast, districts, districtBn } from './common.js';
+import { api, h, $, taka, kg, num, date, CATEGORY, header, me, cart, errMsg, toast, districts, districtBn, go, query, page } from './common.js';
 
 let districtMap = {};
 let productsById = new Map();
+let cartListening = false;
 
-init();
+export default page(init);
 
 async function init() {
   await header('market');
@@ -15,10 +16,10 @@ async function init() {
   for (const id of ['q', 'category', 'district', 'sort']) {
     $(`#${id}`).addEventListener(id === 'q' ? 'input' : 'change', debounce(loadProducts, 250));
   }
-  document.addEventListener('open-cart', openCart);
+  if (!cartListening) { cartListening = true; document.addEventListener('open-cart', openCart); }
   $('#close-cart').addEventListener('click', closeCart);
   $('#drawer-back').addEventListener('click', closeCart);
-  if (new URLSearchParams(location.search).get('cart')) openCart();
+  if (query().get('cart')) openCart();
 }
 
 function fillFilters() {
@@ -158,7 +159,7 @@ async function renderCart() {
   const msg = h('div');
   const placeBtn = h('button', { class: 'btn block' }, 'অর্ডার দিন (ক্যাশ অন ডেলিভারি)');
   placeBtn.addEventListener('click', async () => {
-    if (!user) { location.href = '/login?next=/%3Fcart%3D1'; return; }
+    if (!user) { go('/login?next=/%3Fcart%3D1'); return; }
     placeBtn.disabled = true;
     try {
       const { order } = await api('/orders', {
@@ -166,7 +167,7 @@ async function renderCart() {
         body: { delivery_address: address.value, items: cart.read().map(i => ({ product_id: i.productId, qty_kg: i.qty })) },
       });
       cart.clear();
-      location.href = `/orders?new=${order.id}`;
+      go(`/orders?new=${order.id}`);
     } catch (err) {
       msg.replaceChildren(h('div', { class: 'alert error' }, errMsg(err)));
       placeBtn.disabled = false;
