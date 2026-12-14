@@ -11,9 +11,14 @@ import farmer from '../public/js/farmer.js';
 import orders from '../public/js/orders.js';
 import admin from '../public/js/admin.js';
 import about from '../public/js/about.js';
+import verify from '../public/js/verify.js';
+import pay from '../public/js/pay.js';
+import hub from '../public/js/hub.js';
 
-const DB_KEY = 'kb_demo_db_v1';
-const COOKIE_KEY = 'kb_demo_cookie_v1';
+// v2: Phase 2 demo data (hub agents, payments). Older saved demos start fresh.
+const DB_KEY = 'kb_demo_db_v2';
+const COOKIE_KEY = 'kb_demo_cookie_v2';
+const OLD_KEYS = ['kb_demo_db_v1', 'kb_demo_cookie_v1'];
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -75,6 +80,9 @@ const VIEWS = {
   '/orders': { hash: 'orders', tpl: 'v-orders', init: orders },
   '/admin': { hash: 'admin', tpl: 'v-admin', init: admin },
   '/about': { hash: 'about', tpl: 'v-about', init: about },
+  '/verify': { hash: 'verify', tpl: 'v-verify', init: verify },
+  '/pay': { hash: 'pay', tpl: 'v-pay', init: pay },
+  '/hub': { hash: 'hub', tpl: 'v-hub', init: hub },
 };
 const byHash = Object.fromEntries(Object.entries(VIEWS).map(([p, v]) => [v.hash, p]));
 let state = { path: '/', query: new URLSearchParams() };
@@ -128,6 +136,7 @@ function boot(saved) {
 
 async function start() {
   globalThis.SQL = await globalThis.initSqlJs();
+  OLD_KEYS.forEach(k => store.del(k));
   boot(store.get(DB_KEY));
   installFetch();
 

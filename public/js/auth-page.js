@@ -1,7 +1,7 @@
 // Login and register pages.
 import { api, h, $, header, errMsg, districts, go, query, page } from './common.js';
 
-const home = { farmer: '/farmer', buyer: '/', admin: '/admin' };
+const home = { farmer: '/farmer', buyer: '/', admin: '/admin', agent: '/hub' };
 
 // Only follow same-site paths after login (blocks open redirects like //evil.com).
 function nextUrl(role) {
@@ -49,8 +49,8 @@ async function init() {
         address: $('#address').value,
       };
       try {
-        const { user: u } = await api('/auth/register', { method: 'POST', body });
-        go(nextUrl(u.role));
+        await api('/auth/register', { method: 'POST', body });
+        go('/verify');
       } catch (err) { showError(err); }
     });
   }

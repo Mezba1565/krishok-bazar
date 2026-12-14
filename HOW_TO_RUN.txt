@@ -13,10 +13,15 @@ KRISHOK BAZAR - KIBHABE CHALABEN
 Prothombar chalale demo data nijei add hoy. Login:
    Kreta (buyer) : 01900000001 / demo1234
    Krishok       : 01800000001 / demo1234
+   Hub agent     : 01600000000 / demo1234
    Admin         : 01700000000 / admin1234
 
 Onno command:
-   npm test       -> 16 ta automatic test chalabe
+   npm test       -> 22 ta automatic test chalabe
    npm run seed   -> database muche notun kore demo data
 
 Bondho korte terminal e Ctrl + C.
+
+Notun (Phase 2): notun kreta register korle phone code lage. Development e
+asol SMS jay na, code screen e o terminal e dekhay. bKash/Nagad ekhon test
+(sandbox) payment, kono asol taka kate na.

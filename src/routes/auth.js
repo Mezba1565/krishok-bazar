@@ -4,6 +4,7 @@ import {
   readCookie, makeLimiter, PHONE_RE, COOKIE,
 } from '../auth.js';
 import { audit } from '../db.js';
+import { sendOtp, checkOtp } from '../otp.js';
 import { DISTRICTS, DISTRICT_NAMES } from '../districts.js';
 
 const str = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -41,7 +42,7 @@ export default function authRoutes(db) {
 
     const { token, maxAge } = createSession(db, id);
     setSessionCookie(res, token, maxAge);
-    res.status(201).json({ user: { id, role, name, phone, district, address, verified: role === 'buyer' } });
+    res.status(201).json({ user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)) });
   });
 
   r.post('/login', (req, res) => {
@@ -66,6 +67,22 @@ export default function authRoutes(db) {
 
   r.get('/me', (req, res) => res.json({ user: req.user ? publicUser(req.user) : null }));
 
+  // Phone check: a code by SMS. Buyers must pass it before ordering; farmers before verification.
+  r.post('/otp/send', async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'login_required' });
+    if (req.user.phone_verified) return res.json({ ok: true, alreadyVerified: true });
+    const out = await sendOtp(db, req.user.phone, 'phone');
+    res.json({ ok: true, ...out });
+  });
+
+  r.post('/otp/verify', (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'login_required' });
+    checkOtp(db, req.user.phone, 'phone', req.body.code);
+    db.prepare('UPDATE users SET phone_verified = 1 WHERE id = ?').run(req.user.id);
+    audit(db, req.user.id, 'phone_verified', null);
+    res.json({ ok: true });
+  });
+
   r.get('/districts', (_req, res) => res.json({ districts: DISTRICT_NAMES }));
 
   return r;
@@ -75,5 +92,6 @@ function publicUser(u) {
   return {
     id: u.id, role: u.role, name: u.name, phone: u.phone,
     district: u.district, address: u.address, verified: Boolean(u.verified),
+    phoneVerified: Boolean(u.phone_verified), hubDistrict: u.hub_district || null,
   };
 }

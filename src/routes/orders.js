@@ -5,6 +5,9 @@ import { audit, getSettings, tx } from '../db.js';
 import { breakdown, checkDailyLimit, normaliseKg } from '../pricing.js';
 import { HttpError } from '../errors.js';
 import { loadOrder, lineParts, orderOut, ITEM_SELECT } from '../serialize.js';
+import { METHODS, startPayment, refundPayment } from '../payments.js';
+import { randomCode } from '../otp.js';
+import { sendSms } from '../sms.js';
 
 const MAX_LINES = 30;
 
@@ -12,7 +15,10 @@ export default function orderRoutes(db) {
   const r = Router();
   r.use(requireRole('buyer'));
 
-  r.post('/', (req, res) => {
+  r.post('/', async (req, res) => {
+    if (!req.user.phone_verified) return res.status(403).json({ error: 'phone_not_verified' });
+    const method = req.body.payment_method || 'cod';
+    if (!METHODS.includes(method)) return res.status(400).json({ error: 'invalid_payment_method' });
     const address = typeof req.body.delivery_address === 'string' ? req.body.delivery_address.trim().slice(0, 300) : '';
     if (address.length < 5) return res.status(400).json({ error: 'invalid_address' });
     if (!Array.isArray(req.body.items) || !req.body.items.length || req.body.items.length > MAX_LINES) {
@@ -39,7 +45,7 @@ export default function orderRoutes(db) {
       WHERE o.buyer_id = ? AND i.crop_id = ? AND o.status != 'cancelled'
         AND o.created_at >= datetime('now', '-1 day')`);
 
-    const orderId = tx(db, () => {
+    const { orderId, payment, code } = tx(db, () => {
       const lines = [];
       const perCrop = new Map();
       for (const [productId, kg] of wanted) {
@@ -70,10 +76,11 @@ export default function orderRoutes(db) {
         for (const k of Object.keys(totals)) totals[k] += parts[k];
       }
 
+      const deliveryCode = randomCode(4);
       const { lastInsertRowid } = db.prepare(`
-        INSERT INTO orders (buyer_id, delivery_address, farmer_total, logistics_total, fee_total, total)
-        VALUES (?, ?, ?, ?, ?, ?)`)
-        .run(req.user.id, address, totals.farmer, totals.logistics, totals.fee, totals.total);
+        INSERT INTO orders (buyer_id, delivery_address, payment_method, farmer_total, logistics_total, fee_total, total, delivery_code)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(req.user.id, address, method, totals.farmer, totals.logistics, totals.fee, totals.total, deliveryCode);
       const insertItem = db.prepare(`
         INSERT INTO order_items (order_id, product_id, farmer_id, crop_id, qty_kg, farmer_price, logistics, fee, unit_price)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -87,17 +94,27 @@ export default function orderRoutes(db) {
           throw new HttpError(409, 'not_enough_stock', { productId: l.product_id });
         }
       }
-      audit(db, req.user.id, 'order_create', { orderId: Number(lastInsertRowid), total: totals.total / 100 });
-      return Number(lastInsertRowid);
+      audit(db, req.user.id, 'order_create', { orderId: Number(lastInsertRowid), total: totals.total / 100, method });
+      const id = Number(lastInsertRowid);
+      return { orderId: id, code: deliveryCode, payment: method === 'cod' ? null : startPayment(db, id, method, totals.total) };
     });
 
-    res.status(201).json({ order: loadOrder(db, orderId) });
+    await sendSms(req.user.phone, `Krishok Bazar order #${orderId} neya hoyeche. Delivery code: ${code}. Shudhu maal hate pele rider ke code din.`);
+    res.status(201).json({ order: loadOrder(db, orderId, { forBuyer: true }), payment });
   });
 
   r.get('/', (req, res) => {
     const orders = db.prepare('SELECT * FROM orders WHERE buyer_id = ? ORDER BY id DESC LIMIT 100').all(req.user.id);
     const items = db.prepare(`${ITEM_SELECT} WHERE i.order_id = ? ORDER BY i.id`);
-    res.json({ orders: orders.map(o => orderOut(o, items.all(o.id))) });
+    res.json({ orders: orders.map(o => orderOut(o, items.all(o.id), { forBuyer: true })) });
+  });
+
+  // Try paying again for a prepaid order that is still unpaid.
+  r.post('/:id/pay', (req, res) => {
+    const o = db.prepare('SELECT * FROM orders WHERE id = ? AND buyer_id = ?').get(Number(req.params.id), req.user.id);
+    if (!o) return res.status(404).json({ error: 'not_found' });
+    if (o.payment_status !== 'unpaid' || o.status !== 'pending') return res.status(400).json({ error: 'not_payable' });
+    res.json({ payment: tx(db, () => startPayment(db, o.id, o.payment_method, o.total)) });
   });
 
   r.post('/:id/cancel', (req, res) => {
@@ -105,16 +122,20 @@ export default function orderRoutes(db) {
     if (!o) return res.status(404).json({ error: 'not_found' });
     if (o.status !== 'pending') return res.status(400).json({ error: 'cannot_cancel' });
     cancelOrder(db, o.id, req.user.id);
-    res.json({ order: loadOrder(db, o.id) });
+    res.json({ order: loadOrder(db, o.id, { forBuyer: true }) });
   });
 
   return r;
 }
 
-// Shared with admin: mark cancelled and put the stock back.
+// Shared with admin: mark cancelled, put the stock back, and refund a held payment in full.
 export function cancelOrder(db, orderId, userId) {
   tx(db, () => {
-    db.prepare("UPDATE orders SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?").run(orderId);
+    const o = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+    const refunded = refundPayment(db, orderId, o.total);
+    db.prepare("UPDATE payments SET status = 'failed', updated_at = datetime('now') WHERE order_id = ? AND status = 'initiated'").run(orderId);
+    db.prepare(`UPDATE orders SET status = 'cancelled', payment_status = ?, refund_total = ?, updated_at = datetime('now') WHERE id = ?`)
+      .run(refunded > 0 ? 'refunded' : 'cancelled', refunded, orderId);
     const restock = db.prepare('UPDATE products SET quantity_kg = ROUND(quantity_kg + ?, 1) WHERE id = ?');
     for (const i of db.prepare('SELECT product_id, qty_kg FROM order_items WHERE order_id = ?').all(orderId)) {
       restock.run(i.qty_kg, i.product_id);

@@ -7,6 +7,7 @@ import { openDb, getSettings, audit } from './db.js';
 import { hashPassword } from './auth.js';
 import { breakdown, toPaisa } from './pricing.js';
 import { lineParts } from './serialize.js';
+import { randomCode } from './otp.js';
 
 // [name_bn, name_en, category, farm gate, Dhaka retail, band min, band max, max kg per buyer per day] (taka/kg)
 const CROPS = [
@@ -29,6 +30,8 @@ export const DEMO_USERS = {
   admin: { phone: '01700000000', password: 'admin1234' },
   farmer: { phone: '01800000001', password: DEMO_PASSWORD },
   buyer: { phone: '01900000001', password: DEMO_PASSWORD },
+  agent: { phone: '01600000000', password: DEMO_PASSWORD },
+  bogura_agent: { phone: '01600000001', password: DEMO_PASSWORD },
 };
 
 const FARMERS = [
@@ -73,22 +76,30 @@ export function seed(db) {
     }
 
     const user = db.prepare(`
-      INSERT INTO users (role, name, phone, password_hash, district, address, nid_last4, verified)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+      INSERT INTO users (role, name, phone, password_hash, district, address, nid_last4, verified, phone_verified)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`);
     user.run('admin', 'Krishok Bazar Admin', DEMO_USERS.admin.phone, hashPassword(DEMO_USERS.admin.password), 'Dhaka', null, null, 1);
     const farmerHash = hashPassword(DEMO_PASSWORD);
     const farmerIds = FARMERS.map(([name, phone, district, verified], i) =>
       Number(user.run('farmer', name, phone, farmerHash, district, null, String(1000 + i * 1111).slice(-4), verified).lastInsertRowid));
     const buyerId = Number(user.run('buyer', 'তানভীর আহমেদ', DEMO_USERS.buyer.phone, farmerHash, 'Dhaka',
       'বাসা ১২, রোড ৫, ধানমন্ডি, ঢাকা', null, 1).lastInsertRowid);
+    const agent = db.prepare(`
+      INSERT INTO users (role, name, phone, password_hash, district, verified, phone_verified, hub_district)
+      VALUES ('agent', ?, ?, ?, ?, 1, 1, ?)`);
+    const agentId = Number(agent.run('রাসেল (হাব ও ডেলিভারি)', DEMO_USERS.agent.phone, farmerHash, 'Dhaka', null).lastInsertRowid);
+    agent.run('মিজান (বগুড়া হাব)', DEMO_USERS.bogura_agent.phone, farmerHash, 'Bogura', 'Bogura');
 
     const product = db.prepare(`
       INSERT INTO products (farmer_id, crop_id, price, quantity_kg, harvest_date, district, description, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', ?))`);
     const productIds = LISTINGS.map(([f, en, price, qty, age, note], i) => {
       const harvest = new Date(Date.now() - age * 864e5).toISOString().slice(0, 10);
-      return Number(product.run(farmerIds[f], cropIds[en], toPaisa(price), qty, harvest, FARMERS[f][2], note,
+      const id = Number(product.run(farmerIds[f], cropIds[en], toPaisa(price), qty, harvest, FARMERS[f][2], note,
         `-${(LISTINGS.length - i) * 7} minutes`).lastInsertRowid);
+      db.prepare('INSERT INTO price_history (product_id, farmer_id, crop_id, district, old_price, new_price, changed_at) VALUES (?, ?, ?, ?, NULL, ?, datetime(\'now\', \'-3 days\'))')
+        .run(id, farmerIds[f], cropIds[en], FARMERS[f][2], toPaisa(price));
+      return id;
     });
 
     // A few past orders so the dashboards show real numbers.
@@ -101,11 +112,17 @@ export function seed(db) {
     ];
     const getP = db.prepare('SELECT * FROM products WHERE id = ?');
     const insO = db.prepare(`
-      INSERT INTO orders (buyer_id, status, delivery_address, farmer_total, logistics_total, fee_total, total, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', ?), datetime('now', ?))`);
+      INSERT INTO orders (buyer_id, status, delivery_address, farmer_total, logistics_total, fee_total, total, created_at, updated_at,
+        payment_status, delivery_code, final_total, delivered_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', ?), datetime('now', ?), ?, ?, ?, ?)`);
     const insI = db.prepare(`
-      INSERT INTO order_items (order_id, product_id, farmer_id, crop_id, qty_kg, farmer_price, logistics, fee, unit_price)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      INSERT INTO order_items (order_id, product_id, farmer_id, crop_id, qty_kg, farmer_price, logistics, fee, unit_price,
+        accepted_kg, checked_at, checked_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const insPayout = db.prepare(`
+      INSERT INTO payouts (farmer_id, order_id, amount, status, method, reference, created_at, paid_at)
+      VALUES (?, ?, ?, ?, ?, ?, datetime('now', ?), ?)`);
+    let deliveredCount = 0;
     const take = db.prepare('UPDATE products SET quantity_kg = quantity_kg - ? WHERE id = ?');
     for (const o of orders) {
       const lines = o.lines.map(([pi, kg]) => {
@@ -116,10 +133,23 @@ export function seed(db) {
       const t = lines.map(lineParts).reduce((a, x) => ({
         farmer: a.farmer + x.farmer, logistics: a.logistics + x.logistics, fee: a.fee + x.fee, total: a.total + x.total,
       }), { farmer: 0, logistics: 0, fee: 0, total: 0 });
-      const id = insO.run(buyerId, o.status, 'বাসা ১২, রোড ৫, ধানমন্ডি, ঢাকা', t.farmer, t.logistics, t.fee, t.total, o.age, o.age).lastInsertRowid;
+      const done = o.status === 'delivered';
+      const id = insO.run(buyerId, o.status, 'বাসা ১২, রোড ৫, ধানমন্ডি, ঢাকা', t.farmer, t.logistics, t.fee, t.total, o.age, o.age,
+        done ? 'paid' : 'cod_due', randomCode(4), done ? t.total : null, done ? new Date().toISOString() : null).lastInsertRowid;
+      const owed = new Map();
       for (const l of lines) {
-        insI.run(id, l.p.id, l.p.farmer_id, l.p.crop_id, l.kg, l.farmer_price, l.logistics, l.fee, l.unit_price);
+        insI.run(id, l.p.id, l.p.farmer_id, l.p.crop_id, l.kg, l.farmer_price, l.logistics, l.fee, l.unit_price,
+          done ? l.kg : null, done ? new Date().toISOString() : null, done ? agentId : null);
         take.run(l.kg, l.p.id);
+        owed.set(l.p.farmer_id, (owed.get(l.p.farmer_id) || 0) + lineParts(l).farmer);
+      }
+      if (done) {
+        deliveredCount += 1;
+        const paid = deliveredCount < 3; // the newest delivered order is still owed to its farmers
+        for (const [farmerId, amount] of owed) {
+          insPayout.run(farmerId, id, amount, paid ? 'paid' : 'pending', paid ? 'bkash' : null, paid ? `BK${id}${farmerId}` : null,
+            o.age, paid ? new Date().toISOString() : null);
+        }
       }
     }
     audit(db, null, 'seed', { crops: CROPS.length, farmers: FARMERS.length, listings: LISTINGS.length });

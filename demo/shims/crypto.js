@@ -66,6 +66,17 @@ export function randomBytes(n) {
   return b;
 }
 
+// Like Node's crypto.randomInt: randomInt(max) or randomInt(min, max), max not included. No modulo bias.
+export function randomInt(min, max) {
+  if (max === undefined) { max = min; min = 0; }
+  const range = max - min;
+  if (!Number.isSafeInteger(range) || range <= 0 || range > 2 ** 32) throw new RangeError('randomInt range');
+  const limit = 2 ** 32 - (2 ** 32 % range);
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf); while (buf[0] >= limit);
+  return min + (buf[0] % range);
+}
+
 export function scryptSync(password, salt, keylen) {
   const pw = new TextEncoder().encode(String(password));
   let block = new Uint8Array([...salt, ...pw]);
@@ -92,4 +103,4 @@ export function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
-export default { randomBytes, scryptSync, createHash, timingSafeEqual };
+export default { randomBytes, randomInt, scryptSync, createHash, timingSafeEqual };

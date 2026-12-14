@@ -36,7 +36,7 @@ await esbuild.build({
 const sqlVersion = JSON.parse(fs.readFileSync(path.join(here, 'node_modules/sql.js/package.json'), 'utf8')).version;
 
 // Each original page's body (minus header and scripts) becomes a template the router can show.
-const pages = ['index', 'login', 'register', 'farmer', 'orders', 'admin', 'about'];
+const pages = ['index', 'login', 'register', 'farmer', 'orders', 'admin', 'about', 'verify', 'pay', 'hub'];
 const templates = pages.map(name => {
   const html = fs.readFileSync(path.join(pub, `${name}.html`), 'utf8');
   const body = html.split('<header class="site-header"></header>')[1].split('</body>')[0]

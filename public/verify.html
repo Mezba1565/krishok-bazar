@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>মোবাইল যাচাই | কৃষক বাজার</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/verify.js"></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main>
+    <div class="auth-wrap card">
+      <h1>মোবাইল নম্বর যাচাই</h1>
+      <p class="muted">আপনার নম্বরে ৬ সংখ্যার কোড পাঠানো হবে। কোড দিলে অ্যাকাউন্ট চালু হবে। এতে ভুয়া অ্যাকাউন্ট আর ভুয়া অর্ডার আটকায়।</p>
+      <div id="msg"></div>
+      <div id="dev"></div>
+      <button class="btn secondary block" id="send" type="button">কোড পাঠান</button>
+      <form id="verify-form" novalidate>
+        <div class="field">
+          <label for="code">কোড</label>
+          <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="৬ সংখ্যার কোড">
+        </div>
+        <button class="btn block" type="submit">যাচাই করুন</button>
+      </form>
+      <p class="small muted"><a href="/" id="skip">পরে করব</a></p>
+    </div>
+  </main>
+</body>
+</html>

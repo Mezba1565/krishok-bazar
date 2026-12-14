@@ -5,12 +5,15 @@ import { audit, getSettings, tx } from '../db.js';
 import { bandWarnings, toPaisa, toTaka } from '../pricing.js';
 import { cropOut, loadOrder, orderOut, ITEM_SELECT } from '../serialize.js';
 import { cancelOrder } from './orders.js';
+import { hashPassword, PHONE_RE } from '../auth.js';
+import { importPrices } from '../marketPrices.js';
+import { DISTRICTS } from '../districts.js';
 
-// Hub flow: pending -> confirmed -> picked_up -> delivered. Cancel allowed before pickup.
+// Admin moves: confirm or cancel. Pickup happens through the hub check, delivery through the buyer's code (routes/hub.js).
 const NEXT_STATUS = {
   pending: ['confirmed', 'cancelled'],
-  confirmed: ['picked_up', 'cancelled'],
-  picked_up: ['delivered'],
+  confirmed: ['cancelled'],
+  picked_up: [],
   delivered: [],
   cancelled: [],
 };
@@ -32,6 +35,9 @@ export default function adminRoutes(db) {
     res.json({
       farmers: count("SELECT COUNT(*) AS n FROM users WHERE role = 'farmer'"),
       farmersPending: count("SELECT COUNT(*) AS n FROM users WHERE role = 'farmer' AND verified = 0"),
+      openAlerts: count("SELECT COUNT(*) AS n FROM alerts WHERE status = 'open'"),
+      payoutsDue: toTaka(db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM payouts WHERE status = 'pending'").get().s),
+      heldInEscrow: toTaka(db.prepare(`SELECT COALESCE(SUM(amount - refunded), 0) AS s FROM payments WHERE status = 'held'`).get().s),
       buyers: count("SELECT COUNT(*) AS n FROM users WHERE role = 'buyer'"),
       activeListings: count("SELECT COUNT(*) AS n FROM products WHERE status = 'active' AND quantity_kg > 0"),
       ordersByStatus: byStatus,
@@ -46,14 +52,14 @@ export default function adminRoutes(db) {
   r.get('/farmers', (req, res) => {
     const onlyPending = req.query.pending === '1';
     const rows = db.prepare(`
-      SELECT u.id, u.name, u.phone, u.district, u.nid_last4, u.verified, u.created_at,
+      SELECT u.id, u.name, u.phone, u.district, u.nid_last4, u.verified, u.phone_verified, u.created_at,
              (SELECT COUNT(*) FROM products p WHERE p.farmer_id = u.id) AS listings
       FROM users u WHERE u.role = 'farmer' ${onlyPending ? 'AND u.verified = 0' : ''}
       ORDER BY u.verified ASC, u.id DESC`).all();
     res.json({
       farmers: rows.map(f => ({
         id: f.id, name: f.name, phone: f.phone, district: f.district, nidLast4: f.nid_last4,
-        verified: Boolean(f.verified), createdAt: f.created_at, listings: f.listings,
+        verified: Boolean(f.verified), phoneVerified: Boolean(f.phone_verified), createdAt: f.created_at, listings: f.listings,
       })),
     });
   });
@@ -132,6 +138,9 @@ export default function adminRoutes(db) {
     if (!NEXT_STATUS[o.status].includes(to)) {
       return res.status(400).json({ error: 'bad_transition', from: o.status, allowed: NEXT_STATUS[o.status] });
     }
+    if (to === 'confirmed' && !['cod_due', 'held'].includes(o.payment_status)) {
+      return res.status(400).json({ error: 'not_paid' });
+    }
     if (to === 'cancelled') {
       cancelOrder(db, o.id, req.user.id);
     } else {
@@ -162,6 +171,100 @@ export default function adminRoutes(db) {
     audit(db, req.user.id, 'settings_change', { platform_fee_pct: fee, logistics_per_kg: logistics });
     const s = getSettings(db);
     res.json({ platformFeePct: s.platformFeePct, logisticsPerKg: toTaka(s.logisticsPerKg) });
+  });
+
+  // ---- Hub agents ----
+  r.get('/agents', (_req, res) => {
+    const rows = db.prepare("SELECT id, name, phone, hub_district, created_at FROM users WHERE role = 'agent' ORDER BY id").all();
+    res.json({ agents: rows.map(a => ({ id: a.id, name: a.name, phone: a.phone, hubDistrict: a.hub_district, createdAt: a.created_at })) });
+  });
+
+  r.post('/agents', (req, res) => {
+    const name = typeof req.body.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
+    const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const hub = req.body.hub_district || null;
+    if (name.length < 2) return res.status(400).json({ error: 'invalid_name' });
+    if (!PHONE_RE.test(phone)) return res.status(400).json({ error: 'invalid_phone' });
+    if (password.length < 6) return res.status(400).json({ error: 'weak_password' });
+    if (hub && !DISTRICTS.includes(hub)) return res.status(400).json({ error: 'invalid_district' });
+    if (db.prepare('SELECT 1 FROM users WHERE phone = ?').get(phone)) return res.status(409).json({ error: 'phone_taken' });
+    const { lastInsertRowid } = db.prepare(`
+      INSERT INTO users (role, name, phone, password_hash, district, verified, phone_verified, hub_district)
+      VALUES ('agent', ?, ?, ?, ?, 1, 1, ?)`).run(name, phone, hashPassword(password), hub || 'Dhaka', hub);
+    audit(db, req.user.id, 'agent_create', { agentId: Number(lastInsertRowid), hub });
+    res.status(201).json({ agent: { id: Number(lastInsertRowid), name, phone, hubDistrict: hub } });
+  });
+
+  // ---- Farmer payouts (money owed after delivery) ----
+  r.get('/payouts', (req, res) => {
+    const status = req.query.status === 'paid' ? 'paid' : 'pending';
+    const rows = db.prepare(`
+      SELECT p.*, u.name AS farmer_name, u.phone AS farmer_phone, u.district FROM payouts p JOIN users u ON u.id = p.farmer_id
+      WHERE p.status = ? ORDER BY p.id DESC LIMIT 200`).all(status);
+    res.json({
+      payouts: rows.map(p => ({
+        id: p.id, orderId: p.order_id, amount: toTaka(p.amount), status: p.status, method: p.method, reference: p.reference,
+        farmer: { id: p.farmer_id, name: p.farmer_name, phone: p.farmer_phone, district: p.district },
+        createdAt: p.created_at, paidAt: p.paid_at,
+      })),
+    });
+  });
+
+  r.post('/payouts/:id/pay', (req, res) => {
+    const method = ['bkash', 'nagad', 'bank', 'cash'].includes(req.body.method) ? req.body.method : null;
+    if (!method) return res.status(400).json({ error: 'invalid_payment_method' });
+    const reference = typeof req.body.reference === 'string' ? req.body.reference.trim().slice(0, 60) : '';
+    const result = db.prepare(`
+      UPDATE payouts SET status = 'paid', method = ?, reference = ?, paid_at = datetime('now') WHERE id = ? AND status = 'pending'`)
+      .run(method, reference || null, Number(req.params.id));
+    if (!result.changes) return res.status(404).json({ error: 'not_found' });
+    audit(db, req.user.id, 'payout_paid', { payoutId: Number(req.params.id), method, reference: reference || undefined });
+    res.json({ ok: true });
+  });
+
+  // ---- Market prices (DAM CSV) ----
+  r.post('/market-prices/import', (req, res) => {
+    if (typeof req.body.csv !== 'string' || req.body.csv.length > 200000) return res.status(400).json({ error: 'invalid_csv' });
+    const result = tx(db, () => importPrices(db, req.body.csv, getSettings(db)));
+    audit(db, req.user.id, 'market_import', { imported: result.imported, errors: result.errors.length });
+    res.json(result);
+  });
+
+  r.get('/market-prices', (req, res) => {
+    const crop = Number(req.query.crop) || null;
+    const rows = db.prepare(`
+      SELECT m.*, c.name_bn, c.name_en FROM market_prices m JOIN crops c ON c.id = m.crop_id
+      ${crop ? 'WHERE m.crop_id = ?' : ''} ORDER BY m.date DESC, c.name_en LIMIT 200`).all(...(crop ? [crop] : []));
+    res.json({
+      prices: rows.map(m => ({
+        cropId: m.crop_id, nameBn: m.name_bn, nameEn: m.name_en, date: m.date,
+        farmGate: toTaka(m.farm_gate), retail: toTaka(m.retail), source: m.source,
+      })),
+    });
+  });
+
+  // ---- Syndicate alerts ----
+  r.get('/alerts', (req, res) => {
+    const status = req.query.status === 'resolved' ? 'resolved' : 'open';
+    const rows = db.prepare(`
+      SELECT a.*, c.name_bn, c.name_en FROM alerts a LEFT JOIN crops c ON c.id = a.crop_id
+      WHERE a.status = ? ORDER BY a.id DESC LIMIT 100`).all(status);
+    res.json({
+      alerts: rows.map(a => ({
+        id: a.id, kind: a.kind, cropId: a.crop_id, cropBn: a.name_bn, cropEn: a.name_en, district: a.district,
+        details: a.details ? JSON.parse(a.details) : null, status: a.status, createdAt: a.created_at,
+      })),
+    });
+  });
+
+  r.post('/alerts/:id/resolve', (req, res) => {
+    const result = db.prepare(`
+      UPDATE alerts SET status = 'resolved', resolved_by = ?, resolved_at = datetime('now') WHERE id = ? AND status = 'open'`)
+      .run(req.user.id, Number(req.params.id));
+    if (!result.changes) return res.status(404).json({ error: 'not_found' });
+    audit(db, req.user.id, 'alert_resolve', { alertId: Number(req.params.id), note: req.body.note || undefined });
+    res.json({ ok: true });
   });
 
   r.get('/audit', (_req, res) => {

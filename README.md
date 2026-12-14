@@ -8,13 +8,23 @@ Farmer-to-city fair price marketplace for Bangladesh. Farmers list their produce
 
 A vegetable changes hands 5-6 times between a farm and a Dhaka kitchen. CPD's 2026 study found farm-gate to retail prices rising 10% to 116% (green chilli +116%, rice +100%, onion +87%). Krishok Bazar cuts the chain to **farmer -> district hub -> city buyer**.
 
-## What works now (Phase 1 MVP)
+## What works now (Phase 1 MVP + Phase 2 pilot features)
 
 | Who | What they can do |
 | --- | --- |
-| Buyer (ক্রেতা) | Browse and filter produce, see each price breakdown and savings vs. Dhaka retail, cart, cash-on-delivery order, track and cancel orders |
-| Farmer (কৃষক) | List crops at their own price with a live preview of the buyer price, edit price/stock, pause listings, see orders and earnings |
-| Admin / hub | Verify farmers, move orders through the hub (confirmed -> picked up -> delivered), set fair price bands per crop, set fee and transport cost, read the audit log |
+| Buyer (ক্রেতা) | Check phone by SMS code, browse and filter produce, see each price breakdown and savings vs. Dhaka retail, pay cash on delivery or bKash/Nagad (held in escrow), get a 4-digit delivery code, track and cancel orders, see refunds |
+| Farmer (কৃষক) | List crops at their own price with a live preview of the buyer price, edit price/stock, pause listings, see orders, accepted kg, earnings and payouts |
+| Hub agent (হাব এজেন্ট) | Weigh and check each line at pickup (accepted kg + reason), deliver only with the buyer's code. A district agent sees only their district's farmers |
+| Admin | Verify farmers, confirm or cancel orders, set fair price bands, import DAM daily market prices (CSV) and apply suggested bands, review collusion alerts, pay farmer payouts, add hub agents, set fee and transport cost, read the audit log |
+
+### Phase 2 pilot features
+
+- **Escrow payments**: bKash/Nagad money is held until delivery. Short weight at the hub refunds the difference; a cancelled order refunds everything. The farmer is paid only for accepted kg. Payment runs on a sandbox provider until merchant accounts exist (`PAYMENT_MODE=sandbox`).
+- **Phone OTP**: buyers must check their phone before ordering. SMS goes to the console in development, and the demo shows the code on screen (`SMS_PROVIDER=console`).
+- **Hub check and delivery code**: every line is weighed at the district hub; delivery needs the 4-digit code the buyer got by SMS (5 tries per hour per order). Codes typed with Bangla digits work.
+- **Payout ledger**: one payout per farmer per delivered order; admin marks it sent with method and transaction ID.
+- **DAM market prices**: admin pastes or uploads `date,crop,farm_gate,retail` CSV (sample: `docs/sample-dam-prices.csv`); the latest price becomes the reference and a band is suggested (min 90% of farm gate, max so the buyer still pays at most 90% of retail).
+- **Collusion alerts**: 3+ farmers of one district raising the same crop 15%+ within 24 hours, or 80%+ of a crop's listings sitting at the band maximum.
 
 ### Anti-syndicate rules (enforced in code)
 
@@ -31,7 +41,7 @@ Needs **Node.js 22.13 or newer** (no separate database to install; it uses Node'
 ```bash
 npm install
 npm start          # http://localhost:3000, demo data is added on the first run
-npm test           # 16 automated tests
+npm test           # 22 automated tests
 npm run seed       # wipe the database and load fresh demo data
 ```
 
@@ -41,9 +51,13 @@ Demo logins:
 | --- | --- | --- |
 | Buyer | 01900000001 | demo1234 |
 | Farmer | 01800000001 | demo1234 |
+| Hub agent (all districts + delivery) | 01600000000 | demo1234 |
+| Hub agent (Bogura only) | 01600000001 | demo1234 |
 | Admin | 01700000000 | admin1234 |
 
-Reference market prices in the demo data are sample values. Phase 2 imports DAM's daily market prices.
+Reference market prices in the demo data are sample values until you import DAM prices in the admin panel.
+
+Settings by environment variable: `PORT` (3000), `DB_FILE`, `SEED_DEMO=0` (no demo data), `PAYMENT_MODE` (only `sandbox` for now), `SMS_PROVIDER` (only `console` for now), `NODE_ENV=production` (secure cookie).
 
 ## Browser demo
 
@@ -68,9 +82,13 @@ src/
   pricing.js       fair price engine (band, breakdown, daily limit)
   auth.js          passwords, sessions, roles
   seed.js          demo data
-  routes/          auth, market (public), farmer, orders (buyer), admin
-public/            pages: index, login, register, farmer, orders, admin, about
-test/              pricing.test.js, api.test.js
+  otp.js, sms.js   phone codes and the SMS adapter
+  payments.js      escrow payment adapter (sandbox)
+  alerts.js        price history and collusion alerts
+  marketPrices.js  DAM CSV import and suggested bands
+  routes/          auth, market (public), farmer, orders (buyer), payments, hub, admin
+public/            pages: index, login, register, verify, farmer, orders, pay, hub, admin, about
+test/              pricing.test.js, api.test.js, phase2.test.js
 ```
 
 ## Roadmap
@@ -78,7 +96,7 @@ test/              pricing.test.js, api.test.js
 | Phase | When | Main work |
 | --- | --- | --- |
 | 1. MVP | Month 1-2 | This website (done) |
-| 2. Pilot | Month 3-5 | Dhaka + 2-3 districts, bKash/Nagad escrow, SMS OTP, hub agent + rider app, DAM daily price import, collusion alerts |
+| 2. Pilot | Month 3-5 | Dhaka + 2-3 districts, bKash/Nagad escrow, SMS OTP, hub agent page, DAM daily price import, collusion alerts (software built; real bKash/Nagad/SMS accounts still needed) |
 | 3. Smart | Month 6-12 | PWA mobile app, Bangla voice/SMS listing, ML demand forecast and auto price bands, co-op accounts, ratings |
 | 4. Ecosystem | Year 2 | B2B subscriptions, cold storage partners, farmer credit and crop insurance, open price data API |
 

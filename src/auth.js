@@ -54,7 +54,7 @@ export function setSessionCookie(res, token, maxAge) {
 // Attaches req.user (or null) on every request.
 export function loadUser(db) {
   const find = db.prepare(`
-    SELECT u.id, u.role, u.name, u.phone, u.district, u.address, u.verified
+    SELECT u.id, u.role, u.name, u.phone, u.district, u.address, u.verified, u.phone_verified, u.hub_district
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ?`);
   return (req, _res, next) => {

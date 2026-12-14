@@ -67,7 +67,10 @@ export function lineParts(i) {
   return { farmer, logistics, fee, total: farmer + logistics + fee };
 }
 
-export function orderOut(o, items) {
+// After the hub check, money follows the accepted kg, not the ordered kg.
+export const effective = i => (i.accepted_kg === null || i.accepted_kg === undefined ? i : { ...i, qty_kg: i.accepted_kg });
+
+export function orderOut(o, items, { forBuyer = false } = {}) {
   return {
     id: o.id,
     status: o.status,
@@ -77,10 +80,16 @@ export function orderOut(o, items) {
     logisticsTotal: toTaka(o.logistics_total),
     feeTotal: toTaka(o.fee_total),
     total: toTaka(o.total),
+    finalTotal: o.final_total === null || o.final_total === undefined ? null : toTaka(o.final_total),
+    refundTotal: toTaka(o.refund_total || 0),
+    paymentStatus: o.payment_status,
+    deliveryCode: forBuyer && !['delivered', 'cancelled'].includes(o.status) ? o.delivery_code : undefined,
+    deliveredAt: o.delivered_at || null,
     createdAt: o.created_at,
     updatedAt: o.updated_at,
     buyer: o.buyer_name ? { name: o.buyer_name, phone: o.buyer_phone } : undefined,
     items: items.map(i => ({
+      id: i.id,
       productId: i.product_id,
       cropBn: i.name_bn,
       cropEn: i.name_en,
@@ -92,6 +101,11 @@ export function orderOut(o, items) {
       fee: toTaka(i.fee),
       unitPrice: toTaka(i.unit_price),
       lineTotal: toTaka(lineParts(i).total),
+      acceptedKg: i.accepted_kg ?? null,
+      qualityNote: i.quality_note || null,
+      checked: Boolean(i.checked_at),
+      farmerEarning: toTaka(lineParts(effective(i)).farmer),
+      finalLineTotal: toTaka(lineParts(effective(i)).total),
     })),
   };
 }
@@ -102,11 +116,11 @@ export const ITEM_SELECT = `
   JOIN crops c ON c.id = i.crop_id
   JOIN users u ON u.id = i.farmer_id`;
 
-export function loadOrder(db, id) {
+export function loadOrder(db, id, opts) {
   const o = db.prepare(`
     SELECT o.*, b.name AS buyer_name, b.phone AS buyer_phone
     FROM orders o JOIN users b ON b.id = o.buyer_id WHERE o.id = ?`).get(id);
   if (!o) return null;
   const items = db.prepare(`${ITEM_SELECT} WHERE i.order_id = ? ORDER BY i.id`).all(id);
-  return orderOut(o, items);
+  return orderOut(o, items, opts);
 }

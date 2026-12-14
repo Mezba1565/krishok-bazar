@@ -11,6 +11,7 @@ if (process.env.SEED_DEMO !== '0' && seed(db)) {
   console.log(`  Admin : ${DEMO_USERS.admin.phone} / ${DEMO_USERS.admin.password}`);
   console.log(`  Farmer: ${DEMO_USERS.farmer.phone} / ${DEMO_USERS.farmer.password}`);
   console.log(`  Buyer : ${DEMO_USERS.buyer.phone} / ${DEMO_USERS.buyer.password}`);
+  console.log(`  Agent : ${DEMO_USERS.agent.phone} / ${DEMO_USERS.agent.password} (hub + delivery)`);
 }
 
 createApp(db).listen(port, () => {

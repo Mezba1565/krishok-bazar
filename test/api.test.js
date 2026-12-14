@@ -1,4 +1,5 @@
 // End-to-end API tests on an in-memory database with the demo data.
+process.env.NODE_ENV = 'test';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
@@ -132,22 +133,16 @@ test('order: cannot buy more than the stock', async () => {
   assert.ok(['not_enough_stock', 'daily_limit'].includes(r.body.error));
 });
 
-test('admin: hub flow follows the allowed steps and pays the farmer on delivery', async () => {
+test('admin: can confirm or cancel, but pickup and delivery go through the hub', async () => {
   const buyer = await login('buyer');
   const p = (await buyer('/products?q=Potato')).body.products[0];
   const { order } = (await buyer('/orders', { method: 'POST', body: { delivery_address: 'Banani, Dhaka', items: [{ product_id: p.id, qty_kg: 5 }] } })).body;
 
   const admin = await login('admin');
-  assert.equal((await admin(`/admin/orders/${order.id}/status`, { method: 'POST', body: { status: 'delivered' } })).body.error, 'bad_transition');
-  for (const s of ['confirmed', 'picked_up', 'delivered']) {
-    const r = await admin(`/admin/orders/${order.id}/status`, { method: 'POST', body: { status: s } });
-    assert.equal(r.status, 200, s);
-    assert.equal(r.body.order.status, s);
-  }
+  assert.equal((await admin(`/admin/orders/${order.id}/status`, { method: 'POST', body: { status: 'picked_up' } })).body.error, 'bad_transition');
+  const ok = await admin(`/admin/orders/${order.id}/status`, { method: 'POST', body: { status: 'confirmed' } });
+  assert.equal(ok.body.order.status, 'confirmed');
   assert.equal((await buyer(`/orders/${order.id}/cancel`, { method: 'POST' })).body.error, 'cannot_cancel');
-
-  const stats = (await admin('/admin/stats')).body;
-  assert.ok(stats.farmerSharePct > 70);
   const audit = (await admin('/admin/audit')).body.entries;
   assert.ok(audit.some(a => a.action === 'order_status' && a.details.orderId === order.id));
 });

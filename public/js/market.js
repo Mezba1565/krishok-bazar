@@ -157,17 +157,21 @@ async function renderCart() {
   const user = await me();
   const address = h('textarea', { rows: '2', placeholder: 'বাসা, রোড, এলাকা, শহর' }, user?.address || '');
   const msg = h('div');
-  const placeBtn = h('button', { class: 'btn block' }, 'অর্ডার দিন (ক্যাশ অন ডেলিভারি)');
+  const methods = [['cod', 'ক্যাশ অন ডেলিভারি'], ['bkash', 'বিকাশ'], ['nagad', 'নগদ']];
+  const payPick = h('div', { class: 'pay-pick', role: 'radiogroup', 'aria-label': 'পেমেন্ট' },
+    methods.map(([v, label], i) => h('label', {}, h('input', { type: 'radio', name: 'pay', value: v, checked: i === 0 }), label)));
+  const placeBtn = h('button', { class: 'btn block' }, 'অর্ডার দিন');
   placeBtn.addEventListener('click', async () => {
     if (!user) { go('/login?next=/%3Fcart%3D1'); return; }
     placeBtn.disabled = true;
     try {
-      const { order } = await api('/orders', {
+      const method = payPick.querySelector('input:checked').value;
+      const { order, payment } = await api('/orders', {
         method: 'POST',
-        body: { delivery_address: address.value, items: cart.read().map(i => ({ product_id: i.productId, qty_kg: i.qty })) },
+        body: { delivery_address: address.value, payment_method: method, items: cart.read().map(i => ({ product_id: i.productId, qty_kg: i.qty })) },
       });
       cart.clear();
-      go(`/orders?new=${order.id}`);
+      go(payment ? payment.redirect : `/orders?new=${order.id}`);
     } catch (err) {
       msg.replaceChildren(h('div', { class: 'alert error' }, errMsg(err)));
       placeBtn.disabled = false;
@@ -182,6 +186,9 @@ async function renderCart() {
       h('tr', { class: 'total' }, h('td', {}, 'মোট'), h('td', {}, taka(t.total)))),
     user ? h('div', { class: 'field' }, h('label', {}, 'ডেলিভারির ঠিকানা'), address)
       : h('div', { class: 'alert warn' }, 'অর্ডার দিতে আগে ক্রেতা হিসেবে লগইন করুন।'),
+    user && !user.phoneVerified ? h('div', { class: 'alert warn small' }, 'অর্ডারের আগে মোবাইল নম্বর যাচাই করুন। ', h('a', { href: '/verify' }, 'এখন যাচাই করুন')) : null,
+    user ? h('div', {}, h('label', {}, 'পেমেন্ট'), payPick,
+      h('p', { class: 'small muted' }, 'বিকাশ/নগদে দিলে টাকা ডেলিভারি পর্যন্ত এসক্রোতে জমা থাকে।')) : null,
     msg,
     user ? placeBtn : h('a', { class: 'btn block', href: '/login?next=/%3Fcart%3D1' }, 'লগইন করে অর্ডার দিন'));
 }

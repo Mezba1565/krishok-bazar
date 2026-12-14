@@ -1,5 +1,5 @@
 // Farmer dashboard: earnings, add a listing with a live fair price preview, edit listings, see orders.
-import { api, h, $, taka, kg, num, date, guard, errMsg, toast, STATUS, page } from './common.js';
+import { api, h, $, taka, kg, num, date, guard, errMsg, toast, STATUS, page, METHOD } from './common.js';
 
 let crops = [];
 let settings;
@@ -16,7 +16,7 @@ async function init() {
   $('#harvest').value = new Date().toISOString().slice(0, 10);
   $('#add-form').addEventListener('submit', addListing);
   updatePreview();
-  await Promise.all([loadSummary(), loadListings(), loadOrders()]);
+  await Promise.all([loadSummary(), loadListings(), loadOrders(), loadPayouts()]);
 }
 
 // Same formula as the server (src/pricing.js), in paisa so rounding matches.
@@ -72,11 +72,16 @@ async function addListing(e) {
 
 async function loadSummary() {
   const s = await api('/farmer/summary');
-  $('#verify-note').replaceChildren(s.verified ? '' : h('div', { class: 'alert warn' },
-    h('strong', {}, 'যাচাই চলছে। '),
-    'অ্যাডমিন আপনার NID ও কৃষি অফিসের তথ্য যাচাই করলে আপনার ফসল বাজারে দেখাবে। এখন ফসল যোগ করে রাখতে পারেন।'));
+  $('#verify-note').replaceChildren(
+    s.phoneVerified ? '' : h('div', { class: 'alert warn' }, h('strong', {}, 'মোবাইল নম্বর যাচাই হয়নি। '),
+      h('a', { href: '/verify' }, 'এখন যাচাই করুন')),
+    s.verified ? '' : h('div', { class: 'alert warn' },
+      h('strong', {}, 'যাচাই চলছে। '),
+      'অ্যাডমিন আপনার NID ও কৃষি অফিসের তথ্য যাচাই করলে আপনার ফসল বাজারে দেখাবে। এখন ফসল যোগ করে রাখতে পারেন।'));
   const tiles = [
-    [taka(s.earned), 'পেয়েছেন (ডেলিভারি হওয়া)'],
+    [taka(s.earned), 'মোট আয় (ডেলিভারি হওয়া)'],
+    [taka(s.paidOut), 'আপনাকে পাঠানো হয়েছে'],
+    [taka(s.dueToYou), 'পাঠানো বাকি'],
     [taka(s.pending), 'আসছে (অর্ডার চলমান)'],
     [kg(s.kgDelivered), 'বিক্রি হয়েছে'],
     [num(s.activeListings), 'এখন বাজারে'],
@@ -131,8 +136,26 @@ async function loadOrders() {
     h('td', {}, `#${num(l.orderId)}`),
     h('td', {}, date(l.createdAt)),
     h('td', {}, l.cropBn),
-    h('td', { class: 'num' }, num(l.qtyKg)),
+    h('td', { class: 'num' }, l.acceptedKg !== null && l.acceptedKg !== l.qtyKg
+      ? h('span', { title: l.qualityNote || '' }, `${num(l.acceptedKg)} / ${num(l.qtyKg)}`) : num(l.qtyKg),
+    l.qualityNote ? h('div', { class: 'small muted' }, l.qualityNote) : null),
     h('td', { class: 'num' }, taka(l.farmerPrice)),
     h('td', { class: 'num' }, h('strong', {}, taka(l.earning))),
     h('td', {}, h('span', { class: `status ${l.status}` }, STATUS[l.status])))));
+}
+
+async function loadPayouts() {
+  const { payouts } = await api('/farmer/payouts');
+  const body = $('#payouts tbody');
+  if (!payouts.length) {
+    body.replaceChildren(h('tr', {}, h('td', { colspan: '6', class: 'empty' }, 'এখনো কোনো পেআউট নেই।')));
+    return;
+  }
+  body.replaceChildren(...payouts.map(p => h('tr', {},
+    h('td', {}, `#${num(p.orderId)}`),
+    h('td', { class: 'num' }, h('strong', {}, taka(p.amount))),
+    h('td', {}, h('span', { class: `badge ${p.status === 'paid' ? 'ok' : 'wait'}` }, p.status === 'paid' ? 'পাঠানো হয়েছে' : 'পাঠানো বাকি')),
+    h('td', {}, p.method ? METHOD[p.method] || p.method : '—'),
+    h('td', { class: 'small' }, p.reference || '—'),
+    h('td', { class: 'small' }, date(p.paidAt || p.createdAt)))));
 }

@@ -3,7 +3,8 @@ import { Router } from 'express';
 import { requireRole } from '../auth.js';
 import { audit, getSettings } from '../db.js';
 import { checkBand, normaliseKg, toPaisa, toTaka } from '../pricing.js';
-import { productOut, PRODUCT_SELECT, lineParts } from '../serialize.js';
+import { productOut, PRODUCT_SELECT, lineParts, effective } from '../serialize.js';
+import { recordPrice } from '../alerts.js';
 
 const MAX_STOCK_KG = 100000;
 
@@ -37,6 +38,7 @@ export default function farmerRoutes(db) {
       VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(req.user.id, crop.id, price, qty, harvest, req.user.district, description || null);
     audit(db, req.user.id, 'product_create', { productId: Number(lastInsertRowid), crop: crop.name_en, price: toTaka(price), qty });
+    recordPrice(db, { id: Number(lastInsertRowid), farmer_id: req.user.id, crop_id: crop.id, district: req.user.district, price }, null);
 
     const row = db.prepare(`${PRODUCT_SELECT} WHERE p.id = ?`).get(lastInsertRowid);
     res.status(201).json({ product: productOut(row, getSettings(db)) });
@@ -68,6 +70,7 @@ export default function farmerRoutes(db) {
       WHERE id = ?`).run(next.price, next.quantity_kg, next.status, next.description, p.id);
     if (next.price !== p.price) {
       audit(db, req.user.id, 'price_change', { productId: p.id, from: toTaka(p.price), to: toTaka(next.price) });
+      recordPrice(db, { ...p, price: next.price }, p.price);
     }
     const row = db.prepare(`${PRODUCT_SELECT} WHERE p.id = ?`).get(p.id);
     res.json({ product: productOut(row, getSettings(db)) });
@@ -90,8 +93,10 @@ export default function farmerRoutes(db) {
         cropBn: i.name_bn,
         cropEn: i.name_en,
         qtyKg: i.qty_kg,
+        acceptedKg: i.accepted_kg ?? null,
+        qualityNote: i.quality_note || null,
         farmerPrice: toTaka(i.farmer_price),
-        earning: toTaka(lineParts(i).farmer),
+        earning: toTaka(lineParts(effective(i)).farmer),
       })),
     });
   });
@@ -100,19 +105,35 @@ export default function farmerRoutes(db) {
     const rows = db.prepare(`
       SELECT i.*, o.status FROM order_items i JOIN orders o ON o.id = i.order_id
       WHERE i.farmer_id = ? AND o.status != 'cancelled'`).all(req.user.id);
-    let paid = 0, pending = 0, kg = 0;
+    let earned = 0, pending = 0, kg = 0;
     for (const i of rows) {
-      const earn = lineParts(i).farmer;
-      if (i.status === 'delivered') { paid += earn; kg += i.qty_kg; } else pending += earn;
+      const line = effective(i);
+      const earn = lineParts(line).farmer;
+      if (i.status === 'delivered') { earned += earn; kg += line.qty_kg; } else pending += earn;
     }
+    const paidOut = db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM payouts WHERE farmer_id = ? AND status = 'paid'")
+      .get(req.user.id).s;
     const listings = db.prepare("SELECT COUNT(*) AS n FROM products WHERE farmer_id = ? AND status = 'active' AND quantity_kg > 0")
       .get(req.user.id).n;
     res.json({
-      earned: toTaka(paid),
+      earned: toTaka(earned),
+      paidOut: toTaka(paidOut),
+      dueToYou: toTaka(earned - paidOut),
       pending: toTaka(pending),
       kgDelivered: Math.round(kg * 10) / 10,
       activeListings: listings,
       verified: Boolean(req.user.verified),
+      phoneVerified: Boolean(req.user.phone_verified),
+    });
+  });
+
+  r.get('/payouts', (req, res) => {
+    const rows = db.prepare('SELECT * FROM payouts WHERE farmer_id = ? ORDER BY id DESC LIMIT 100').all(req.user.id);
+    res.json({
+      payouts: rows.map(p => ({
+        id: p.id, orderId: p.order_id, amount: toTaka(p.amount), status: p.status, method: p.method,
+        reference: p.reference, createdAt: p.created_at, paidAt: p.paid_at,
+      })),
     });
   });
 

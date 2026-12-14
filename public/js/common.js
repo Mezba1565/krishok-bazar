@@ -67,6 +67,11 @@ export const STATUS = {
   pending: 'অপেক্ষমাণ', confirmed: 'নিশ্চিত', picked_up: 'হাবে পৌঁছেছে', delivered: 'ডেলিভারি হয়েছে', cancelled: 'বাতিল',
 };
 export const STATUS_STEPS = ['pending', 'confirmed', 'picked_up', 'delivered'];
+export const PAYMENT = {
+  cod_due: 'ক্যাশ অন ডেলিভারি', unpaid: 'পেমেন্ট বাকি', held: 'এসক্রোতে জমা', paid: 'পরিশোধিত',
+  refunded: 'ফেরত দেওয়া হয়েছে', cancelled: 'বাতিল',
+};
+export const METHOD = { cod: 'ক্যাশ অন ডেলিভারি', bkash: 'বিকাশ', nagad: 'নগদ', bank: 'ব্যাংক', cash: 'নগদ টাকা' };
 
 // Four-step progress bar for an order.
 export function timeline(status) {
@@ -109,6 +114,23 @@ export function errMsg(err) {
     not_enough_stock: `পর্যাপ্ত মজুদ নেই${d.available !== undefined ? ` (আছে ${kg(d.available)})` : ''}।`,
     daily_limit: `মজুদদারি ঠেকাতে একজন ক্রেতা ২৪ ঘণ্টায় এই ফসল সর্বোচ্চ ${kg(d.limit)} কিনতে পারেন। আপনি আর ${kg(d.left)} নিতে পারবেন।`,
     cannot_cancel: 'শুধু অপেক্ষমাণ অর্ডার বাতিল করা যায়।',
+    phone_not_verified: 'অর্ডার দেওয়ার আগে মোবাইল নম্বর যাচাই করুন।',
+    otp_wait: 'একটু পরে আবার কোড চান (৬০ সেকেন্ড)।',
+    otp_wrong: `কোড মেলেনি। আর ${num(d.left ?? 0)} বার চেষ্টা করতে পারবেন।`,
+    otp_expired: 'কোডের মেয়াদ শেষ, নতুন কোড চান।',
+    otp_locked: 'অনেকবার ভুল হয়েছে, নতুন কোড চান।',
+    not_paid: 'আগাম পেমেন্ট হয়নি, তাই অর্ডার নিশ্চিত করা যাবে না।',
+    not_payable: 'এই অর্ডারে এখন পেমেন্ট করা যাবে না।',
+    payment_done: 'এই পেমেন্ট আগেই শেষ হয়েছে।',
+    invalid_payment_method: 'পেমেন্টের মাধ্যম বেছে নিন।',
+    other_district: 'এটা অন্য জেলার হাবের কাজ।',
+    order_not_confirmed: 'অর্ডার এখনো নিশ্চিত হয়নি।',
+    already_checked: 'এই লাইন আগেই যাচাই হয়েছে।',
+    invalid_accepted: `গ্রহণ করা কেজি ০ থেকে ${num(d.max ?? 0)}-এর মধ্যে দিন।`,
+    note_required: 'কম নিলে কারণ লিখুন (যেমন: ২ কেজি পচা)।',
+    not_ready_for_delivery: 'অর্ডার এখনো হাব থেকে বের হয়নি।',
+    wrong_delivery_code: 'ডেলিভারি কোড মেলেনি। ক্রেতার কাছ থেকে সঠিক কোড নিন।',
+    invalid_csv: 'CSV ফাইল ঠিক নেই।',
     bad_transition: 'এই অবস্থা থেকে ওই ধাপে যাওয়া যায় না।',
     band_min_above_max: 'সর্বনিম্ন দাম সর্বোচ্চ দামের চেয়ে বেশি হতে পারে না।',
     farm_gate_above_retail: 'মাঠের দাম খুচরা দামের চেয়ে বেশি হতে পারে না।',
@@ -121,6 +143,7 @@ export function errMsg(err) {
 
 export function toast(text, kind = 'ok') {
   const t = h('div', { class: `toast ${kind}`, role: 'status' }, text);
+  document.querySelectorAll('.toast').forEach(old => old.remove()); // one at a time, newest wins
   document.body.append(t);
   setTimeout(() => t.remove(), 3500);
 }
@@ -166,10 +189,11 @@ export async function header(active) {
   const links = [['/', 'বাজার', 'market']];
   if (user?.role === 'buyer') links.push(['/orders', 'আমার অর্ডার', 'orders']);
   if (user?.role === 'farmer') links.push(['/farmer', 'কৃষক ড্যাশবোর্ড', 'farmer']);
+  if (user?.role === 'agent' || user?.role === 'admin') links.push(['/hub', 'হাব ও ডেলিভারি', 'hub']);
   if (user?.role === 'admin') links.push(['/admin', 'অ্যাডমিন', 'admin']);
   links.push(['/about', 'কীভাবে কাজ করে', 'about']);
 
-  const roleBn = { farmer: 'কৃষক', buyer: 'ক্রেতা', admin: 'অ্যাডমিন' };
+  const roleBn = { farmer: 'কৃষক', buyer: 'ক্রেতা', admin: 'অ্যাডমিন', agent: 'হাব এজেন্ট' };
   const right = user
     ? [
       h('span', { class: 'who' }, `${user.name} (${roleBn[user.role]})`),
