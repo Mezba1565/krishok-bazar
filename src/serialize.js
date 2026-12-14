@@ -1,0 +1,112 @@
+// Turns database rows (paisa) into API objects (taka), with the price breakdown attached.
+import { breakdown, fairness, toTaka } from './pricing.js';
+
+export function cropOut(c, settings) {
+  const atMax = breakdown(c.band_max, settings);
+  return {
+    id: c.id,
+    nameBn: c.name_bn,
+    nameEn: c.name_en,
+    category: c.category,
+    farmGateRef: toTaka(c.farm_gate_ref),
+    retailRef: toTaka(c.retail_ref),
+    bandMin: toTaka(c.band_min),
+    bandMax: toTaka(c.band_max),
+    maxKgPerDay: c.max_kg_per_day,
+    buyerPriceAtBandMax: toTaka(atMax.unitPrice),
+    updatedAt: c.updated_at,
+  };
+}
+
+export function priceOut(farmerPrice, crop, settings) {
+  const b = breakdown(farmerPrice, settings);
+  const f = fairness(farmerPrice, b.unitPrice, crop);
+  return {
+    farmerPrice: toTaka(b.farmerPrice),
+    logistics: toTaka(b.logistics),
+    fee: toTaka(b.fee),
+    unitPrice: toTaka(b.unitPrice),
+    farmerSharePct: b.farmerSharePct,
+    retailRef: toTaka(f.retailRef),
+    farmGateRef: toTaka(f.farmGateRef),
+    buyerSaves: toTaka(f.buyerSaves),
+    farmerGains: toTaka(f.farmerGains),
+  };
+}
+
+// Row from PRODUCT_SELECT below.
+export function productOut(p, settings) {
+  const crop = {
+    band_min: p.band_min, band_max: p.band_max, retail_ref: p.retail_ref, farm_gate_ref: p.farm_gate_ref,
+  };
+  return {
+    id: p.id,
+    crop: { id: p.crop_id, nameBn: p.name_bn, nameEn: p.name_en, category: p.category, maxKgPerDay: p.max_kg_per_day },
+    farmer: { id: p.farmer_id, name: p.farmer_name, district: p.district, verified: Boolean(p.farmer_verified) },
+    quantityKg: p.quantity_kg,
+    harvestDate: p.harvest_date,
+    description: p.description,
+    status: p.status,
+    price: priceOut(p.price, crop, settings),
+    createdAt: p.created_at,
+  };
+}
+
+export const PRODUCT_SELECT = `
+  SELECT p.*, c.name_bn, c.name_en, c.category, c.band_min, c.band_max, c.retail_ref, c.farm_gate_ref,
+         c.max_kg_per_day, u.name AS farmer_name, u.verified AS farmer_verified
+  FROM products p
+  JOIN crops c ON c.id = p.crop_id
+  JOIN users u ON u.id = p.farmer_id`;
+
+// Money for one order line. Each part is rounded on its own so the parts always add up to the total.
+export function lineParts(i) {
+  const farmer = Math.round(i.farmer_price * i.qty_kg);
+  const logistics = Math.round(i.logistics * i.qty_kg);
+  const fee = Math.round(i.fee * i.qty_kg);
+  return { farmer, logistics, fee, total: farmer + logistics + fee };
+}
+
+export function orderOut(o, items) {
+  return {
+    id: o.id,
+    status: o.status,
+    deliveryAddress: o.delivery_address,
+    paymentMethod: o.payment_method,
+    farmerTotal: toTaka(o.farmer_total),
+    logisticsTotal: toTaka(o.logistics_total),
+    feeTotal: toTaka(o.fee_total),
+    total: toTaka(o.total),
+    createdAt: o.created_at,
+    updatedAt: o.updated_at,
+    buyer: o.buyer_name ? { name: o.buyer_name, phone: o.buyer_phone } : undefined,
+    items: items.map(i => ({
+      productId: i.product_id,
+      cropBn: i.name_bn,
+      cropEn: i.name_en,
+      farmerName: i.farmer_name,
+      farmerDistrict: i.farmer_district,
+      qtyKg: i.qty_kg,
+      farmerPrice: toTaka(i.farmer_price),
+      logistics: toTaka(i.logistics),
+      fee: toTaka(i.fee),
+      unitPrice: toTaka(i.unit_price),
+      lineTotal: toTaka(lineParts(i).total),
+    })),
+  };
+}
+
+export const ITEM_SELECT = `
+  SELECT i.*, c.name_bn, c.name_en, u.name AS farmer_name, u.district AS farmer_district
+  FROM order_items i
+  JOIN crops c ON c.id = i.crop_id
+  JOIN users u ON u.id = i.farmer_id`;
+
+export function loadOrder(db, id) {
+  const o = db.prepare(`
+    SELECT o.*, b.name AS buyer_name, b.phone AS buyer_phone
+    FROM orders o JOIN users b ON b.id = o.buyer_id WHERE o.id = ?`).get(id);
+  if (!o) return null;
+  const items = db.prepare(`${ITEM_SELECT} WHERE i.order_id = ? ORDER BY i.id`).all(id);
+  return orderOut(o, items);
+}

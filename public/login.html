@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>লগইন | কৃষক বাজার</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/auth-page.js"></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main>
+    <div class="auth-wrap card">
+      <h1>লগইন</h1>
+      <form id="login-form" novalidate>
+        <div id="msg"></div>
+        <div class="field">
+          <label for="phone">মোবাইল নম্বর</label>
+          <input id="phone" name="phone" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX" required>
+        </div>
+        <div class="field">
+          <label for="password">পাসওয়ার্ড</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn block" type="submit">লগইন করুন</button>
+      </form>
+      <p class="small muted">অ্যাকাউন্ট নেই? <a href="/register">রেজিস্টার করুন</a></p>
+      <div class="alert ok small">
+        <strong>ডেমো অ্যাকাউন্ট</strong> (পরীক্ষার জন্য):<br>
+        ক্রেতা: 01900000001 / demo1234<br>
+        কৃষক: 01800000001 / demo1234<br>
+        অ্যাডমিন: 01700000000 / admin1234
+      </div>
+    </div>
+  </main>
+</body>
+</html>

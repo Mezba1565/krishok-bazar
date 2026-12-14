@@ -1,0 +1,143 @@
+// Demo data: crops with fair price bands, an admin, farmers, a buyer, listings and a few orders.
+// Reference prices here are DEMO values for testing. Phase 2 replaces them with DAM's daily market prices.
+//   node src/seed.js --reset   -> delete the database file and seed again
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { openDb, getSettings, audit } from './db.js';
+import { hashPassword } from './auth.js';
+import { breakdown, toPaisa } from './pricing.js';
+import { lineParts } from './serialize.js';
+
+// [name_bn, name_en, category, farm gate, Dhaka retail, band min, band max, max kg per buyer per day] (taka/kg)
+const CROPS = [
+  ['টমেটো', 'Tomato', 'vegetable', 35, 70, 30, 50, 10],
+  ['আলু', 'Potato', 'vegetable', 22, 40, 18, 30, 20],
+  ['পেঁয়াজ', 'Onion', 'spice', 60, 100, 50, 75, 10],
+  ['কাঁচা মরিচ', 'Green chilli', 'spice', 50, 120, 45, 80, 3],
+  ['লাউ', 'Bottle gourd', 'vegetable', 20, 45, 16, 30, 10],
+  ['বেগুন', 'Brinjal', 'vegetable', 30, 70, 25, 45, 10],
+  ['ফুলকপি', 'Cauliflower', 'vegetable', 25, 55, 20, 38, 10],
+  ['মিষ্টি কুমড়া', 'Pumpkin', 'vegetable', 18, 40, 15, 28, 15],
+  ['লাল শাক', 'Red amaranth', 'leafy', 20, 50, 16, 30, 5],
+  ['পেয়ারা', 'Guava', 'fruit', 40, 80, 35, 55, 10],
+  ['আম (হিমসাগর)', 'Mango (Himsagar)', 'fruit', 60, 120, 50, 85, 20],
+  ['মিনিকেট চাল', 'Miniket rice', 'grain', 55, 78, 50, 65, 25],
+];
+
+export const DEMO_PASSWORD = 'demo1234';
+export const DEMO_USERS = {
+  admin: { phone: '01700000000', password: 'admin1234' },
+  farmer: { phone: '01800000001', password: DEMO_PASSWORD },
+  buyer: { phone: '01900000001', password: DEMO_PASSWORD },
+};
+
+const FARMERS = [
+  // name, phone, district, verified
+  ['আব্দুল করিম', '01800000001', 'Bogura', 1],
+  ['রহিমা খাতুন', '01800000002', 'Jashore', 1],
+  ['মোঃ সেলিম মিয়া', '01800000003', 'Rajshahi', 1],
+  ['নুরজাহান বেগম', '01800000004', 'Mymensingh', 1],
+  ['হাসেম মিয়া', '01800000005', 'Tangail', 1],
+  ['জসিম উদ্দিন', '01800000006', 'Cumilla', 0],
+];
+
+// farmer index, crop name_en, farmer price (taka/kg), stock kg, days since harvest, note
+const LISTINGS = [
+  [0, 'Potato', 26, 800, 3, 'কোল্ড স্টোরেজ ছাড়া, সরাসরি ক্ষেত থেকে'],
+  [0, 'Pumpkin', 22, 300, 1, null],
+  [0, 'Red amaranth', 24, 40, 0, 'আজ সকালে তোলা'],
+  [1, 'Tomato', 42, 250, 1, 'বিষমুক্ত, জৈব সার'],
+  [1, 'Cauliflower', 32, 180, 2, null],
+  [1, 'Green chilli', 65, 60, 0, null],
+  [2, 'Mango (Himsagar)', 75, 500, 2, 'রাজশাহীর বাগান থেকে, কার্বাইড মুক্ত'],
+  [2, 'Guava', 48, 120, 1, null],
+  [2, 'Onion', 68, 400, 10, 'দেশি পেঁয়াজ'],
+  [3, 'Miniket rice', 60, 1500, 20, null],
+  [3, 'Brinjal', 36, 150, 1, null],
+  [4, 'Bottle gourd', 22, 200, 1, 'টাঙ্গাইলের লাউ'],
+  [4, 'Tomato', 40, 150, 2, null],
+  [5, 'Potato', 25, 600, 4, null],
+];
+
+export function seed(db) {
+  if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0) return false;
+  const settings = getSettings(db);
+  db.exec('BEGIN');
+  try {
+    const crop = db.prepare(`
+      INSERT INTO crops (name_bn, name_en, category, farm_gate_ref, retail_ref, band_min, band_max, max_kg_per_day)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    const cropIds = {};
+    for (const [bn, en, cat, fg, rt, mn, mx, lim] of CROPS) {
+      cropIds[en] = Number(crop.run(bn, en, cat, toPaisa(fg), toPaisa(rt), toPaisa(mn), toPaisa(mx), lim).lastInsertRowid);
+    }
+
+    const user = db.prepare(`
+      INSERT INTO users (role, name, phone, password_hash, district, address, nid_last4, verified)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    user.run('admin', 'Krishok Bazar Admin', DEMO_USERS.admin.phone, hashPassword(DEMO_USERS.admin.password), 'Dhaka', null, null, 1);
+    const farmerHash = hashPassword(DEMO_PASSWORD);
+    const farmerIds = FARMERS.map(([name, phone, district, verified], i) =>
+      Number(user.run('farmer', name, phone, farmerHash, district, null, String(1000 + i * 1111).slice(-4), verified).lastInsertRowid));
+    const buyerId = Number(user.run('buyer', 'তানভীর আহমেদ', DEMO_USERS.buyer.phone, farmerHash, 'Dhaka',
+      'বাসা ১২, রোড ৫, ধানমন্ডি, ঢাকা', null, 1).lastInsertRowid);
+
+    const product = db.prepare(`
+      INSERT INTO products (farmer_id, crop_id, price, quantity_kg, harvest_date, district, description, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', ?))`);
+    const productIds = LISTINGS.map(([f, en, price, qty, age, note], i) => {
+      const harvest = new Date(Date.now() - age * 864e5).toISOString().slice(0, 10);
+      return Number(product.run(farmerIds[f], cropIds[en], toPaisa(price), qty, harvest, FARMERS[f][2], note,
+        `-${(LISTINGS.length - i) * 7} minutes`).lastInsertRowid);
+    });
+
+    // A few past orders so the dashboards show real numbers.
+    const orders = [
+      { status: 'delivered', age: '-6 days', lines: [[0, 5], [3, 3], [11, 2]] },
+      { status: 'delivered', age: '-4 days', lines: [[6, 5], [9, 10]] },
+      { status: 'delivered', age: '-2 days', lines: [[1, 4], [4, 2], [5, 1]] },
+      { status: 'confirmed', age: '-1 day', lines: [[7, 2], [10, 3]] },
+      { status: 'pending', age: '-2 hours', lines: [[12, 2], [2, 1]] },
+    ];
+    const getP = db.prepare('SELECT * FROM products WHERE id = ?');
+    const insO = db.prepare(`
+      INSERT INTO orders (buyer_id, status, delivery_address, farmer_total, logistics_total, fee_total, total, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', ?), datetime('now', ?))`);
+    const insI = db.prepare(`
+      INSERT INTO order_items (order_id, product_id, farmer_id, crop_id, qty_kg, farmer_price, logistics, fee, unit_price)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const take = db.prepare('UPDATE products SET quantity_kg = quantity_kg - ? WHERE id = ?');
+    for (const o of orders) {
+      const lines = o.lines.map(([pi, kg]) => {
+        const p = getP.get(productIds[pi]);
+        const b = breakdown(p.price, settings);
+        return { p, kg, farmer_price: b.farmerPrice, logistics: b.logistics, fee: b.fee, unit_price: b.unitPrice, qty_kg: kg };
+      });
+      const t = lines.map(lineParts).reduce((a, x) => ({
+        farmer: a.farmer + x.farmer, logistics: a.logistics + x.logistics, fee: a.fee + x.fee, total: a.total + x.total,
+      }), { farmer: 0, logistics: 0, fee: 0, total: 0 });
+      const id = insO.run(buyerId, o.status, 'বাসা ১২, রোড ৫, ধানমন্ডি, ঢাকা', t.farmer, t.logistics, t.fee, t.total, o.age, o.age).lastInsertRowid;
+      for (const l of lines) {
+        insI.run(id, l.p.id, l.p.farmer_id, l.p.crop_id, l.kg, l.farmer_price, l.logistics, l.fee, l.unit_price);
+        take.run(l.kg, l.p.id);
+      }
+    }
+    audit(db, null, 'seed', { crops: CROPS.length, farmers: FARMERS.length, listings: LISTINGS.length });
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return true;
+}
+
+// CLI: node src/seed.js [--reset]
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const file = process.env.DB_FILE || 'data/krishok-bazar.db';
+  if (process.argv.includes('--reset')) {
+    for (const f of [file, `${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true });
+  }
+  const db = openDb(file);
+  console.log(seed(db) ? `Demo data seeded into ${file}` : `${file} already has data (use --reset to start over)`);
+  db.close();
+}

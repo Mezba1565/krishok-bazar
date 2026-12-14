@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>কৃষক ড্যাশবোর্ড | কৃষক বাজার</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/farmer.js"></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main>
+    <h1>কৃষক ড্যাশবোর্ড</h1>
+    <div id="verify-note"></div>
+    <section class="stats" id="summary"></section>
+
+    <div class="split">
+      <section class="panel">
+        <h2>নতুন ফসল বিক্রি করুন</h2>
+        <form id="add-form" novalidate>
+          <div id="add-msg"></div>
+          <div class="field">
+            <label for="crop">ফসল</label>
+            <select id="crop" required></select>
+            <div class="hint" id="band-hint"></div>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="price">আপনার দাম (৳/কেজি)</label>
+              <input id="price" type="number" min="1" step="0.5" required>
+            </div>
+            <div class="field">
+              <label for="qty">কত কেজি আছে</label>
+              <input id="qty" type="number" min="1" step="1" required>
+            </div>
+          </div>
+          <div class="preview" id="preview">দাম দিলে এখানে দেখবেন ক্রেতা কত দেবেন আর আপনি কত বেশি পাচ্ছেন।</div>
+          <div class="field">
+            <label for="harvest">কবে তোলা হয়েছে / হবে</label>
+            <input id="harvest" type="date">
+          </div>
+          <div class="field">
+            <label for="desc">বিবরণ (ঐচ্ছিক)</label>
+            <input id="desc" maxlength="300" placeholder="যেমন: বিষমুক্ত, আজ সকালে তোলা">
+          </div>
+          <button class="btn block" type="submit">বাজারে দিন</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>আমার ফসল</h2>
+        <div class="table-wrap">
+          <table class="data" id="listings">
+            <thead><tr><th>ফসল</th><th class="num">আমার দাম ৳</th><th class="num">মজুদ কেজি</th><th class="num">ক্রেতা দেবেন</th><th>অবস্থা</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>আমার ফসলের অর্ডার</h2>
+      <p class="small muted">অর্ডার জেলা হাব সংগ্রহ করে শহরে পৌঁছে দেয়। ডেলিভারি হলে আপনার টাকা "পেয়েছেন" ঘরে যোগ হয়।</p>
+      <div class="table-wrap">
+        <table class="data" id="orders">
+          <thead><tr><th>অর্ডার</th><th>তারিখ</th><th>ফসল</th><th class="num">কেজি</th><th class="num">দাম/কেজি</th><th class="num">আপনার আয়</th><th>অবস্থা</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>রেজিস্টার | কৃষক বাজার</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/auth-page.js"></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main>
+    <div class="auth-wrap card">
+      <h1>নতুন অ্যাকাউন্ট</h1>
+      <form id="register-form" novalidate>
+        <div id="msg"></div>
+        <div class="field role-pick" role="radiogroup" aria-label="আপনি কে?">
+          <label><input type="radio" name="role" value="buyer" checked> আমি ক্রেতা<br><span class="small muted">শহরে ন্যায্য দামে কিনব</span></label>
+          <label><input type="radio" name="role" value="farmer"> আমি কৃষক<br><span class="small muted">নিজের ফসল বিক্রি করব</span></label>
+        </div>
+        <div class="field">
+          <label for="name">পুরো নাম</label>
+          <input id="name" name="name" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="phone">মোবাইল নম্বর</label>
+          <input id="phone" name="phone" inputmode="numeric" autocomplete="tel" placeholder="01XXXXXXXXX" required>
+        </div>
+        <div class="field">
+          <label for="district">জেলা</label>
+          <select id="district" name="district" required><option value="">জেলা বেছে নিন</option></select>
+        </div>
+        <div class="field farmer-only hidden">
+          <label for="nid">জাতীয় পরিচয়পত্রের (NID) শেষ ৪টি সংখ্যা</label>
+          <input id="nid" name="nid_last4" inputmode="numeric" maxlength="4">
+          <div class="hint">যাচাইয়ের জন্য লাগবে। অ্যাডমিন যাচাই করার পর আপনার ফসল বাজারে দেখাবে, যাতে মধ্যস্বত্বভোগী কৃষক সেজে বিক্রি করতে না পারে।</div>
+        </div>
+        <div class="field buyer-only">
+          <label for="address">ডেলিভারির ঠিকানা (ঐচ্ছিক)</label>
+          <textarea id="address" name="address" rows="2"></textarea>
+        </div>
+        <div class="field">
+          <label for="password">পাসওয়ার্ড</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength="6" required>
+          <div class="hint">কমপক্ষে ৬ অক্ষর</div>
+        </div>
+        <button class="btn block" type="submit">অ্যাকাউন্ট খুলুন</button>
+      </form>
+      <p class="small muted">আগেই অ্যাকাউন্ট আছে? <a href="/login">লগইন করুন</a></p>
+    </div>
+  </main>
+</body>
+</html>

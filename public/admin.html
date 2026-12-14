@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>অ্যাডমিন | কৃষক বাজার</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/admin.js"></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main>
+    <h1>অ্যাডমিন প্যানেল</h1>
+    <section class="stats" id="stats"></section>
+    <div class="tabs" role="tablist">
+      <button class="active" data-tab="orders">অর্ডার (হাব)</button>
+      <button data-tab="farmers">কৃষক যাচাই <span id="pending-count"></span></button>
+      <button data-tab="bands">ন্যায্য দামের সীমা</button>
+      <button data-tab="settings">ফি ও পরিবহন</button>
+      <button data-tab="audit">অডিট লগ</button>
+    </div>
+
+    <section data-panel="orders">
+      <div class="filters">
+        <select id="order-status" aria-label="অবস্থা"><option value="">সব অর্ডার</option></select>
+      </div>
+      <div id="orders"></div>
+    </section>
+
+    <section data-panel="farmers" class="hidden">
+      <div class="table-wrap panel">
+        <table class="data" id="farmers">
+          <thead><tr><th>নাম</th><th>ফোন</th><th>জেলা</th><th>NID শেষ ৪</th><th class="num">ফসল</th><th>অবস্থা</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section data-panel="bands" class="hidden">
+      <p class="small muted">সীমার বাইরে দাম দেওয়া যায় না। সীমা বদলালে বাইরে পড়া পুরনো লিস্টিং নিজে থেকে বন্ধ হয়ে যায়। ⚠ চিহ্ন মানে এই সীমায় ক্রেতা হয়তো বাজারের চেয়ে সস্তা পাবেন না।</p>
+      <div class="table-wrap panel">
+        <table class="data" id="bands">
+          <thead><tr><th>ফসল</th><th class="num">মাঠের দাম</th><th class="num">ঢাকা খুচরা</th><th class="num">সীমা নিম্ন</th><th class="num">সীমা ঊর্ধ্ব</th><th class="num">দৈনিক কেজি সীমা</th><th class="num">ক্রেতার সর্বোচ্চ দাম</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <form class="panel" id="crop-form" novalidate>
+        <h3>নতুন ফসল যোগ করুন</h3>
+        <div id="crop-msg"></div>
+        <div class="row">
+          <div class="field"><label for="c-bn">নাম (বাংলা)</label><input id="c-bn"></div>
+          <div class="field"><label for="c-en">নাম (English)</label><input id="c-en"></div>
+          <div class="field"><label for="c-cat">ধরন</label><select id="c-cat"></select></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="c-fg">মাঠের দাম ৳</label><input id="c-fg" type="number" step="0.5"></div>
+          <div class="field"><label for="c-rt">ঢাকা খুচরা ৳</label><input id="c-rt" type="number" step="0.5"></div>
+          <div class="field"><label for="c-min">সীমা নিম্ন ৳</label><input id="c-min" type="number" step="0.5"></div>
+          <div class="field"><label for="c-max">সীমা ঊর্ধ্ব ৳</label><input id="c-max" type="number" step="0.5"></div>
+          <div class="field"><label for="c-lim">দৈনিক কেজি সীমা</label><input id="c-lim" type="number" step="1" value="10"></div>
+        </div>
+        <button class="btn" type="submit">যোগ করুন</button>
+      </form>
+    </section>
+
+    <section data-panel="settings" class="hidden">
+      <form class="panel" id="settings-form" novalidate>
+        <p class="small muted">এই দুটো সংখ্যা প্রতিটি পণ্যে ক্রেতাকে দেখানো হয়। বদলালে নতুন অর্ডারে কাজ করবে, পুরনো অর্ডারের দাম বদলায় না।</p>
+        <div class="row">
+          <div class="field"><label for="fee">প্ল্যাটফর্ম ফি (%)</label><input id="fee" type="number" step="0.5" min="0" max="20"></div>
+          <div class="field"><label for="logistics">পরিবহন ও প্যাকিং (৳/কেজি)</label><input id="logistics" type="number" step="0.5" min="0"></div>
+        </div>
+        <button class="btn" type="submit">সেভ করুন</button>
+      </form>
+    </section>
+
+    <section data-panel="audit" class="hidden">
+      <div class="table-wrap panel">
+        <table class="data" id="audit">
+          <thead><tr><th>সময়</th><th>কে</th><th>কাজ</th><th>বিস্তারিত</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

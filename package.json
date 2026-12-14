@@ -1,0 +1,20 @@
+{
+  "name": "krishok-bazar",
+  "version": "0.1.0",
+  "description": "Farmer-to-city fair price marketplace for Bangladesh: farmers list produce, city buyers pay a transparent fair price, no syndicate in between.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "seed": "node --disable-warning=ExperimentalWarning src/seed.js --reset",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

@@ -1,0 +1,22 @@
+KRISHOK BAZAR - KIBHABE CHALABEN
+================================
+
+1. Node.js 22.13 ba notun version install korun: https://nodejs.org (LTS ta nin)
+2. Ei folder e terminal/PowerShell khulun (folder e Shift + Right click > "Open in Terminal")
+3. Ei command gula din:
+
+     npm install
+     npm start
+
+4. Browser e jan: http://localhost:3000
+
+Prothombar chalale demo data nijei add hoy. Login:
+   Kreta (buyer) : 01900000001 / demo1234
+   Krishok       : 01800000001 / demo1234
+   Admin         : 01700000000 / admin1234
+
+Onno command:
+   npm test       -> 16 ta automatic test chalabe
+   npm run seed   -> database muche notun kore demo data
+
+Bondho korte terminal e Ctrl + C.
