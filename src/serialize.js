@@ -42,7 +42,10 @@ export function productOut(p, settings) {
   return {
     id: p.id,
     crop: { id: p.crop_id, nameBn: p.name_bn, nameEn: p.name_en, category: p.category, maxKgPerDay: p.max_kg_per_day },
-    farmer: { id: p.farmer_id, name: p.farmer_name, district: p.district, verified: Boolean(p.farmer_verified) },
+    farmer: {
+      id: p.farmer_id, name: p.farmer_name, district: p.district, verified: Boolean(p.farmer_verified),
+      rating: p.farmer_rating ?? null, reviews: p.farmer_reviews ?? 0,
+    },
     quantityKg: p.quantity_kg,
     harvestDate: p.harvest_date,
     description: p.description,
@@ -54,7 +57,9 @@ export function productOut(p, settings) {
 
 export const PRODUCT_SELECT = `
   SELECT p.*, c.name_bn, c.name_en, c.category, c.band_min, c.band_max, c.retail_ref, c.farm_gate_ref,
-         c.max_kg_per_day, u.name AS farmer_name, u.verified AS farmer_verified
+         c.max_kg_per_day, u.name AS farmer_name, u.verified AS farmer_verified,
+         (SELECT ROUND(AVG(rating), 1) FROM reviews WHERE farmer_id = p.farmer_id AND hidden = 0) AS farmer_rating,
+         (SELECT COUNT(*) FROM reviews WHERE farmer_id = p.farmer_id AND hidden = 0) AS farmer_reviews
   FROM products p
   JOIN crops c ON c.id = p.crop_id
   JOIN users u ON u.id = p.farmer_id`;
@@ -106,15 +111,18 @@ export function orderOut(o, items, { forBuyer = false } = {}) {
       checked: Boolean(i.checked_at),
       farmerEarning: toTaka(lineParts(effective(i)).farmer),
       finalLineTotal: toTaka(lineParts(effective(i)).total),
+      review: i.review_rating ? { rating: i.review_rating, comment: i.review_comment || null } : null,
     })),
   };
 }
 
 export const ITEM_SELECT = `
-  SELECT i.*, c.name_bn, c.name_en, u.name AS farmer_name, u.district AS farmer_district
+  SELECT i.*, c.name_bn, c.name_en, u.name AS farmer_name, u.district AS farmer_district,
+         rv.rating AS review_rating, rv.comment AS review_comment
   FROM order_items i
   JOIN crops c ON c.id = i.crop_id
-  JOIN users u ON u.id = i.farmer_id`;
+  JOIN users u ON u.id = i.farmer_id
+  LEFT JOIN reviews rv ON rv.order_item_id = i.id`;
 
 export function loadOrder(db, id, opts) {
   const o = db.prepare(`

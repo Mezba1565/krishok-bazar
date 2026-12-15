@@ -8,7 +8,7 @@ Farmer-to-city fair price marketplace for Bangladesh. Farmers list their produce
 
 A vegetable changes hands 5-6 times between a farm and a Dhaka kitchen. CPD's 2026 study found farm-gate to retail prices rising 10% to 116% (green chilli +116%, rice +100%, onion +87%). Krishok Bazar cuts the chain to **farmer -> district hub -> city buyer**.
 
-## What works now (Phase 1 MVP + Phase 2 pilot features)
+## What works now (Phase 1 MVP + Phase 2 pilot + Phase 3 smart features)
 
 | Who | What they can do |
 | --- | --- |
@@ -26,6 +26,13 @@ A vegetable changes hands 5-6 times between a farm and a Dhaka kitchen. CPD's 20
 - **DAM market prices**: admin pastes or uploads `date,crop,farm_gate,retail` CSV (sample: `docs/sample-dam-prices.csv`); the latest price becomes the reference and a band is suggested (min 90% of farm gate, max so the buyer still pays at most 90% of retail).
 - **Collusion alerts**: 3+ farmers of one district raising the same crop 15%+ within 24 hours, or 80%+ of a crop's listings sitting at the band maximum.
 
+### Phase 3 smart features
+
+- **Ratings and reviews**: only the buyer of a delivered line can rate it (1-5 stars + comment), once. Ratings show on product cards and on a public farmer profile (`/profile?id=`). Admin can hide abusive reviews; they are kept for the record.
+- **SMS listing for basic phones**: a farmer texts `LIST tomato 50 40` (or `বিক্রি টমেটো ৫০ ৪০`), `PRICE id dam`, `STOCK id kg`, `STOP id`, `START id`, `MY`, `RATE fosol`. Same fair price band rules as the website. The gateway calls `POST /api/sms/inbound` with JSON `{from, text}` and header `X-SMS-Secret` = `SMS_INBOUND_SECRET` (the webhook is off without it). Admin can try commands in the SMS tab.
+- **Demand forecast**: next 7 days' demand per crop from the last 8 weeks of orders (Holt's linear smoothing), compared with listed stock. Farmers see it on their dashboard, admin in the forecast tab (`GET /api/forecast`).
+- **Installable app (PWA)**: web app manifest, icons, service worker (pages and assets cached, `/api` never cached), offline page, and an install button when the browser offers it.
+
 ### Anti-syndicate rules (enforced in code)
 
 - **Fair price band** per crop: a listing above or below the band is refused (`src/pricing.js`). Narrowing a band pauses listings that fall outside it.
@@ -41,7 +48,7 @@ Needs **Node.js 22.13 or newer** (no separate database to install; it uses Node'
 ```bash
 npm install
 npm start          # http://localhost:3000, demo data is added on the first run
-npm test           # 22 automated tests
+npm test           # 27 automated tests
 npm run seed       # wipe the database and load fresh demo data
 ```
 
@@ -57,7 +64,9 @@ Demo logins:
 
 Reference market prices in the demo data are sample values until you import DAM prices in the admin panel.
 
-Settings by environment variable: `PORT` (3000), `DB_FILE`, `SEED_DEMO=0` (no demo data), `PAYMENT_MODE` (only `sandbox` for now), `SMS_PROVIDER` (only `console` for now), `NODE_ENV=production` (secure cookie).
+Settings by environment variable: `PORT` (3000), `DB_FILE`, `SEED_DEMO=0` (no demo data), `PAYMENT_MODE` (only `sandbox` for now), `SMS_PROVIDER` (only `console` for now), `SMS_INBOUND_SECRET` (turns on the SMS webhook), `NODE_ENV=production` (secure cookie).
+
+Demo data includes 8 weeks of past orders from two other buyers (so the forecast and ratings have something to show); those numbers are made up.
 
 ## Browser demo
 
@@ -86,9 +95,13 @@ src/
   payments.js      escrow payment adapter (sandbox)
   alerts.js        price history and collusion alerts
   marketPrices.js  DAM CSV import and suggested bands
-  routes/          auth, market (public), farmer, orders (buyer), payments, hub, admin
-public/            pages: index, login, register, verify, farmer, orders, pay, hub, admin, about
-test/              pricing.test.js, api.test.js, phase2.test.js
+  listings.js      create/change a listing (shared by web and SMS)
+  smsCommands.js   farmer SMS commands
+  forecast.js      demand forecast
+  routes/          auth, market (public), farmer, orders (buyer), payments, hub, sms, admin
+public/            pages: index, login, register, verify, farmer, orders, pay, hub, profile, admin, about, offline
+                   + manifest.webmanifest, sw.js, icons/
+test/              pricing.test.js, api.test.js, phase2.test.js, phase3.test.js
 ```
 
 ## Roadmap
@@ -97,7 +110,7 @@ test/              pricing.test.js, api.test.js, phase2.test.js
 | --- | --- | --- |
 | 1. MVP | Month 1-2 | This website (done) |
 | 2. Pilot | Month 3-5 | Dhaka + 2-3 districts, bKash/Nagad escrow, SMS OTP, hub agent page, DAM daily price import, collusion alerts (software built; real bKash/Nagad/SMS accounts still needed) |
-| 3. Smart | Month 6-12 | PWA mobile app, Bangla voice/SMS listing, ML demand forecast and auto price bands, co-op accounts, ratings |
+| 3. Smart | Month 6-12 | PWA mobile app, SMS listing, demand forecast, ratings (built); Bangla voice (IVR) listing, auto price bands, co-op accounts (next) |
 | 4. Ecosystem | Year 2 | B2B subscriptions, cold storage partners, farmer credit and crop insurance, open price data API |
 
 ## Screenshots

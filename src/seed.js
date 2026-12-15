@@ -122,6 +122,8 @@ export function seed(db) {
     const insPayout = db.prepare(`
       INSERT INTO payouts (farmer_id, order_id, amount, status, method, reference, created_at, paid_at)
       VALUES (?, ?, ?, ?, ?, ?, datetime('now', ?), ?)`);
+    // Older history first, so order numbers follow the dates.
+    seedHistory(db, { settings, productIds, agentId, farmerHash, getP, insO, insI, insPayout });
     let deliveredCount = 0;
     const take = db.prepare('UPDATE products SET quantity_kg = quantity_kg - ? WHERE id = ?');
     for (const o of orders) {
@@ -159,6 +161,69 @@ export function seed(db) {
     throw err;
   }
   return true;
+}
+
+// Eight weeks of past delivered orders from other city buyers, so the demand forecast has data.
+// [crop name_en, kg in the oldest week, weekly growth]. Numbers are made up for the demo.
+const HISTORY = [
+  ['Potato', 40, 0.06], ['Tomato', 22, 0.12], ['Onion', 34, -0.05], ['Green chilli', 5, 0.18],
+  ['Brinjal', 12, 0], ['Cauliflower', 9, 0.1], ['Miniket rice', 60, 0.02], ['Guava', 8, -0.08],
+];
+const HISTORY_BUYERS = [['সাবরিনা ইসলাম', '01900000011', 'বাসা ৭, সেক্টর ৪, উত্তরা, ঢাকা'], ['রফিকুল হক', '01900000012', 'মিরপুর ১০, ঢাকা']];
+
+const REVIEWS = [
+  [5, 'একদম তাজা, বাজারের চেয়ে অনেক ভালো'], [4, 'ভালো ছিল, ওজন ঠিক ছিল'], [5, null], [4, 'দাম কম, মান ভালো'],
+  [3, 'কয়েকটা একটু নরম ছিল'], [5, 'আবার নেব'], [4, null], [5, 'কৃষক ভাইকে ধন্যবাদ'],
+];
+
+function seedHistory(db, { settings, productIds, agentId, farmerHash, getP, insO, insI, insPayout }) {
+  let reviewCount = 0;
+  const buyers = HISTORY_BUYERS.map(([name, phone, address]) => ({
+    address,
+    id: Number(db.prepare(`
+      INSERT INTO users (role, name, phone, password_hash, district, address, verified, phone_verified)
+      VALUES ('buyer', ?, ?, ?, 'Dhaka', ?, 1, 1)`).run(name, phone, farmerHash, address).lastInsertRowid),
+  }));
+  const byCrop = new Map();
+  for (const id of productIds) {
+    const p = getP.get(id);
+    const c = db.prepare('SELECT name_en FROM crops WHERE id = ?').get(p.crop_id).name_en;
+    if (!byCrop.has(c)) byCrop.set(c, p);
+  }
+  for (let week = 8; week >= 1; week--) {
+    const k = 8 - week; // 0 = oldest
+    buyers.forEach((b, bi) => {
+      const lines = [];
+      HISTORY.forEach(([crop, base, growth], ci) => {
+        const p = byCrop.get(crop);
+        if (!p) return;
+        const wobble = 1 + 0.12 * Math.sin(k * 1.7 + ci * 2.3 + bi); // steady pattern, not random
+        const kg = Math.max(1, Math.round((base * (1 + growth) ** k * wobble) / buyers.length));
+        const bd = breakdown(p.price, settings);
+        lines.push({ p, kg, qty_kg: kg, farmer_price: bd.farmerPrice, logistics: bd.logistics, fee: bd.fee, unit_price: bd.unitPrice });
+      });
+      const t = lines.map(lineParts).reduce((a, x) => ({
+        farmer: a.farmer + x.farmer, logistics: a.logistics + x.logistics, fee: a.fee + x.fee, total: a.total + x.total,
+      }), { farmer: 0, logistics: 0, fee: 0, total: 0 });
+      const age = `-${week * 7 - bi * 2 - 1} days`;
+      const when = db.prepare('SELECT datetime(\'now\', ?) AS t').get(age).t;
+      const id = insO.run(b.id, 'delivered', b.address, t.farmer, t.logistics, t.fee, t.total, age, age,
+        'paid', randomCode(4), t.total, when).lastInsertRowid;
+      const owed = new Map();
+      lines.forEach((l, li) => {
+        const itemId = insI.run(id, l.p.id, l.p.farmer_id, l.p.crop_id, l.kg, l.farmer_price, l.logistics, l.fee, l.unit_price, l.kg, when, agentId).lastInsertRowid;
+        owed.set(l.p.farmer_id, (owed.get(l.p.farmer_id) || 0) + lineParts(l).farmer);
+        // Some buyers leave a review after delivery.
+        const n = reviewCount++;
+        if ((week + li + bi) % 3 === 0) {
+          const [rating, comment] = REVIEWS[(n * 5 + week + bi) % REVIEWS.length];
+          db.prepare(`INSERT INTO reviews (order_item_id, order_id, buyer_id, farmer_id, rating, comment, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`).run(itemId, id, b.id, l.p.farmer_id, rating, comment, when);
+        }
+      });
+      for (const [farmerId, amount] of owed) insPayout.run(farmerId, id, amount, 'paid', 'bkash', `BK${id}${farmerId}`, age, when);
+    });
+  }
 }
 
 // CLI: node src/seed.js [--reset]

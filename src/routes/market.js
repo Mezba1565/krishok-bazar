@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { getSettings } from '../db.js';
 import { cropOut, productOut, PRODUCT_SELECT } from '../serialize.js';
 import { toTaka } from '../pricing.js';
+import { forecast, WEEKS } from '../forecast.js';
 
 export default function marketRoutes(db) {
   const r = Router();
@@ -48,6 +49,37 @@ export default function marketRoutes(db) {
     const p = db.prepare(`${PRODUCT_SELECT} WHERE p.id = ? AND u.verified = 1`).get(Number(req.params.id));
     if (!p) return res.status(404).json({ error: 'not_found' });
     res.json({ product: productOut(p, getSettings(db)) });
+  });
+
+  // Next week's demand estimate per crop (aggregate numbers only).
+  r.get('/forecast', (_req, res) => {
+    res.json({ weeks: WEEKS, crops: forecast(db) });
+  });
+
+  // A farmer's public profile: rating and recent reviews. Buyers are shown by first name only.
+  r.get('/farmers/:id', (req, res) => {
+    const f = db.prepare("SELECT id, name, district, created_at FROM users WHERE id = ? AND role = 'farmer' AND verified = 1")
+      .get(Number(req.params.id));
+    if (!f) return res.status(404).json({ error: 'not_found' });
+    const sum = db.prepare('SELECT ROUND(AVG(rating), 1) AS avg, COUNT(*) AS n FROM reviews WHERE farmer_id = ? AND hidden = 0').get(f.id);
+    const stars = db.prepare('SELECT rating, COUNT(*) AS n FROM reviews WHERE farmer_id = ? AND hidden = 0 GROUP BY rating').all(f.id);
+    const reviews = db.prepare(`
+      SELECT r.rating, r.comment, r.created_at, b.name AS buyer_name, c.name_bn
+      FROM reviews r JOIN users b ON b.id = r.buyer_id
+      JOIN order_items i ON i.id = r.order_item_id JOIN crops c ON c.id = i.crop_id
+      WHERE r.farmer_id = ? AND r.hidden = 0 ORDER BY r.id DESC LIMIT 20`).all(f.id);
+    const delivered = db.prepare(`
+      SELECT COUNT(DISTINCT o.id) AS n FROM order_items i JOIN orders o ON o.id = i.order_id
+      WHERE i.farmer_id = ? AND o.status = 'delivered'`).get(f.id).n;
+    res.json({
+      farmer: { id: f.id, name: f.name, district: f.district, since: f.created_at },
+      rating: sum.avg, reviewCount: sum.n, deliveredOrders: delivered,
+      stars: Object.fromEntries([1, 2, 3, 4, 5].map(n => [n, stars.find(s => s.rating === n)?.n || 0])),
+      reviews: reviews.map(r => ({
+        rating: r.rating, comment: r.comment, createdAt: r.created_at, cropBn: r.name_bn,
+        buyer: String(r.buyer_name).trim().split(/\s+/)[0],
+      })),
+    });
   });
 
   // Impact numbers for the home page, from delivered orders only.

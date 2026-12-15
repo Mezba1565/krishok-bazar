@@ -219,6 +219,34 @@ const MIGRATIONS = [
       CREATE INDEX idx_alerts_status  ON alerts(status);
     `);
   },
+  // 3: Phase 3: buyer reviews of delivered lines, and the SMS command log.
+  db => {
+    db.exec(`
+      CREATE TABLE reviews (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_item_id INTEGER NOT NULL UNIQUE REFERENCES order_items(id),
+        order_id      INTEGER NOT NULL REFERENCES orders(id),
+        buyer_id      INTEGER NOT NULL REFERENCES users(id),
+        farmer_id     INTEGER NOT NULL REFERENCES users(id),
+        rating        INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        comment       TEXT,
+        hidden        INTEGER NOT NULL DEFAULT 0,
+        created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE sms_log (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        phone      TEXT    NOT NULL,
+        text       TEXT    NOT NULL,
+        reply      TEXT,
+        ok         INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE INDEX idx_reviews_farmer ON reviews(farmer_id, hidden);
+      CREATE INDEX idx_sms_log_phone  ON sms_log(phone, created_at);
+    `);
+  },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length - 1;
 

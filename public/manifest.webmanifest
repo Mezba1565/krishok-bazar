@@ -1,0 +1,22 @@
+{
+  "name": "কৃষক বাজার: কৃষক থেকে সরাসরি, ন্যায্য দামে",
+  "short_name": "কৃষক বাজার",
+  "description": "কৃষক নিজের দামে ফসল বিক্রি করেন, শহরের ক্রেতা সরাসরি ন্যায্য দামে কেনেন। মাঝে কোনো সিন্ডিকেট নেই।",
+  "lang": "bn",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f7f5",
+  "theme_color": "#12391f",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "বাজার", "url": "/" },
+    { "name": "কৃষক ড্যাশবোর্ড", "url": "/farmer" },
+    { "name": "আমার অর্ডার", "url": "/orders" }
+  ]
+}

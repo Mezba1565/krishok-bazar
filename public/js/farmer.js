@@ -1,5 +1,6 @@
 // Farmer dashboard: earnings, add a listing with a live fair price preview, edit listings, see orders.
-import { api, h, $, taka, kg, num, date, guard, errMsg, toast, STATUS, page, METHOD } from './common.js';
+import { api, h, $, taka, kg, num, date, guard, errMsg, toast, STATUS, page, METHOD, stars } from './common.js';
+import { forecastTable } from './forecast-view.js';
 
 let crops = [];
 let settings;
@@ -16,7 +17,7 @@ async function init() {
   $('#harvest').value = new Date().toISOString().slice(0, 10);
   $('#add-form').addEventListener('submit', addListing);
   updatePreview();
-  await Promise.all([loadSummary(), loadListings(), loadOrders(), loadPayouts()]);
+  await Promise.all([loadSummary(), loadListings(), loadOrders(), loadPayouts(), loadForecast()]);
 }
 
 // Same formula as the server (src/pricing.js), in paisa so rounding matches.
@@ -85,6 +86,8 @@ async function loadSummary() {
     [taka(s.pending), 'আসছে (অর্ডার চলমান)'],
     [kg(s.kgDelivered), 'বিক্রি হয়েছে'],
     [num(s.activeListings), 'এখন বাজারে'],
+    [s.reviewCount ? h('span', {}, h('span', { class: 'stars' }, '★'), ` ${num(s.rating)}`) : '—',
+      h('a', { href: `/profile?id=${s.farmerId}` }, s.reviewCount ? `রেটিং (${num(s.reviewCount)}টি রিভিউ)` : 'রেটিং (এখনো নেই)')],
   ];
   $('#summary').replaceChildren(...tiles.map(([v, l]) => h('div', { class: 'stat' }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l))));
 }
@@ -132,7 +135,7 @@ async function loadOrders() {
     body.replaceChildren(h('tr', {}, h('td', { colspan: '7', class: 'empty' }, 'এখনো কোনো অর্ডার আসেনি।')));
     return;
   }
-  body.replaceChildren(...lines.map(l => h('tr', {},
+  body.replaceChildren(...capped(lines, 7, l => h('tr', {},
     h('td', {}, `#${num(l.orderId)}`),
     h('td', {}, date(l.createdAt)),
     h('td', {}, l.cropBn),
@@ -151,11 +154,32 @@ async function loadPayouts() {
     body.replaceChildren(h('tr', {}, h('td', { colspan: '6', class: 'empty' }, 'এখনো কোনো পেআউট নেই।')));
     return;
   }
-  body.replaceChildren(...payouts.map(p => h('tr', {},
+  body.replaceChildren(...capped(payouts, 6, p => h('tr', {},
     h('td', {}, `#${num(p.orderId)}`),
     h('td', { class: 'num' }, h('strong', {}, taka(p.amount))),
     h('td', {}, h('span', { class: `badge ${p.status === 'paid' ? 'ok' : 'wait'}` }, p.status === 'paid' ? 'পাঠানো হয়েছে' : 'পাঠানো বাকি')),
     h('td', {}, p.method ? METHOD[p.method] || p.method : '—'),
     h('td', { class: 'small' }, p.reference || '—'),
     h('td', { class: 'small' }, date(p.paidAt || p.createdAt)))));
+}
+
+async function loadForecast() {
+  try {
+    const { crops } = await api('/forecast');
+    $('#forecast').replaceChildren(forecastTable(crops));
+  } catch (err) { $('#forecast').replaceChildren(h('div', { class: 'alert error' }, errMsg(err))); }
+}
+
+// Long tables show the newest rows first, with a button for the rest.
+const SHOW = 10;
+function capped(rows, cols, row) {
+  const out = rows.slice(0, SHOW).map(row);
+  if (rows.length > SHOW) {
+    const more = h('tr', {}, h('td', { colspan: String(cols) }, h('button', {
+      class: 'btn secondary small', type: 'button',
+      onclick: () => more.replaceWith(...rows.slice(SHOW).map(row)),
+    }, `আরও ${num(rows.length - SHOW)}টি দেখুন`)));
+    out.push(more);
+  }
+  return out;
 }

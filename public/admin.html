@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>অ্যাডমিন | কৃষক বাজার</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#12391f">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/style.css">
   <script type="module" src="/js/admin.js"></script>
 </head>
@@ -21,6 +24,9 @@
       <button data-tab="alerts">সিন্ডিকেট সতর্কতা <span id="alert-count"></span></button>
       <button data-tab="payouts">কৃষকের পেআউট</button>
       <button data-tab="agents">হাব এজেন্ট</button>
+      <button data-tab="forecast">চাহিদা</button>
+      <button data-tab="reviews">রিভিউ</button>
+      <button data-tab="sms">SMS</button>
       <button data-tab="settings">ফি ও পরিবহন</button>
       <button data-tab="audit">অডিট লগ</button>
     </div>
@@ -126,6 +132,54 @@
         </div>
         <button class="btn" type="submit">এজেন্ট যোগ করুন</button>
       </form>
+    </section>
+
+    <section data-panel="forecast" class="hidden">
+      <div class="panel">
+        <h3>আগামী ৭ দিনের চাহিদা (অনুমান)</h3>
+        <p class="small muted">গত ৮ সপ্তাহের অর্ডার থেকে Holt পদ্ধতিতে (লেভেল + ট্রেন্ড) হিসাব। মজুদ কম দেখালে সেই এলাকার কৃষকদের জানান, বেশি দেখালে পিকআপ কম রাখুন। কৃষকরাও এটা তাদের পেজে দেখেন।</p>
+        <div id="admin-forecast"></div>
+      </div>
+    </section>
+
+    <section data-panel="reviews" class="hidden">
+      <p class="small muted">শুধু ডেলিভারি পাওয়া ক্রেতা প্রতিটি লাইনে একবার রিভিউ দিতে পারেন। গালাগাল বা ব্যক্তিগত তথ্য থাকলে লুকান; রেকর্ডের জন্য মুছে ফেলা হয় না।</p>
+      <div class="panel"><div class="table-wrap"><table class="data" id="reviews">
+        <thead><tr><th>তারিখ</th><th>কৃষক</th><th>ফসল</th><th>রেটিং</th><th>মন্তব্য</th><th>ক্রেতা</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div></div>
+    </section>
+
+    <section data-panel="sms" class="hidden">
+      <div class="grid-2">
+        <div class="panel">
+          <h3>SMS পরীক্ষা</h3>
+          <p class="small muted">স্মার্টফোন ছাড়া কৃষক যেভাবে SMS দিয়ে বিক্রি করবেন, তা এখানে চেষ্টা করুন। নম্বরটি কৃষকের নিবন্ধিত নম্বর হতে হবে। আসল SMS গেটওয়ে যুক্ত হলে একই নিয়মে চলবে।</p>
+          <div class="field"><label for="sms-phone">কৃষকের নম্বর</label><input id="sms-phone" value="01800000001" inputmode="numeric"></div>
+          <div class="sms-phone">
+            <div class="sms-thread" id="sms-thread" aria-live="polite"></div>
+            <form id="sms-form"><input id="sms-text" placeholder="LIST tomato 50 40" aria-label="SMS"><button class="btn small">পাঠান</button></form>
+          </div>
+        </div>
+        <div class="panel sms-help">
+          <h3>কমান্ড</h3>
+          <table class="data"><tbody>
+            <tr><td><code>LIST fosol kg dam</code></td><td>নতুন বিক্রি (বিক্রি)</td></tr>
+            <tr><td><code>PRICE id dam</code></td><td>দাম বদল (দাম)</td></tr>
+            <tr><td><code>STOCK id kg</code></td><td>মজুদ বদল (মজুদ)</td></tr>
+            <tr><td><code>STOP id</code> / <code>START id</code></td><td>বন্ধ / চালু</td></tr>
+            <tr><td><code>MY</code></td><td>আমার পণ্য (আমার)</td></tr>
+            <tr><td><code>RATE fosol</code></td><td>ন্যায্য সীমা ও বাজারদর (দর)</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>SMS লগ</h3>
+        <div class="table-wrap"><table class="data" id="sms-log">
+          <thead><tr><th>সময়</th><th>নম্বর</th><th>এসেছে</th><th>উত্তর</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
     </section>
 
     <section data-panel="settings" class="hidden">

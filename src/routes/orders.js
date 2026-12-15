@@ -117,6 +117,24 @@ export default function orderRoutes(db) {
     res.json({ payment: tx(db, () => startPayment(db, o.id, o.payment_method, o.total)) });
   });
 
+  // One review per delivered line, only by the buyer who received it. This blocks fake reviews.
+  r.post('/:id/reviews', (req, res) => {
+    const o = db.prepare('SELECT * FROM orders WHERE id = ? AND buyer_id = ?').get(Number(req.params.id), req.user.id);
+    if (!o) return res.status(404).json({ error: 'not_found' });
+    if (o.status !== 'delivered') return res.status(400).json({ error: 'not_delivered' });
+    const item = db.prepare('SELECT * FROM order_items WHERE id = ? AND order_id = ?').get(Number(req.body.item_id), o.id);
+    if (!item) return res.status(404).json({ error: 'not_found' });
+    if (item.accepted_kg === 0) return res.status(400).json({ error: 'nothing_delivered' });
+    const rating = Number(req.body.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: 'invalid_rating' });
+    const comment = typeof req.body.comment === 'string' ? req.body.comment.trim().slice(0, 300) : '';
+    if (db.prepare('SELECT 1 FROM reviews WHERE order_item_id = ?').get(item.id)) return res.status(409).json({ error: 'already_reviewed' });
+    db.prepare(`INSERT INTO reviews (order_item_id, order_id, buyer_id, farmer_id, rating, comment) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(item.id, o.id, req.user.id, item.farmer_id, rating, comment || null);
+    audit(db, req.user.id, 'review_add', { orderId: o.id, itemId: item.id, rating });
+    res.status(201).json({ order: loadOrder(db, o.id, { forBuyer: true }) });
+  });
+
   r.post('/:id/cancel', (req, res) => {
     const o = db.prepare('SELECT * FROM orders WHERE id = ? AND buyer_id = ?').get(Number(req.params.id), req.user.id);
     if (!o) return res.status(404).json({ error: 'not_found' });

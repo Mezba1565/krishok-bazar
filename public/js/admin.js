@@ -1,5 +1,6 @@
 // Admin panel: platform numbers, hub order flow, farmer verification, fair price bands, fees, audit log.
-import { api, h, $, taka, num, date, guard, errMsg, toast, STATUS, CATEGORY, districts, districtBn, timeline, page, PAYMENT, METHOD } from './common.js';
+import { api, h, $, taka, num, date, guard, errMsg, toast, STATUS, CATEGORY, districts, districtBn, timeline, page, PAYMENT, METHOD, stars } from './common.js';
+import { forecastTable } from './forecast-view.js';
 
 let districtMap = {};
 
@@ -34,14 +35,16 @@ async function init() {
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('#crop-form').addEventListener('submit', addCrop);
   $('#settings-form').addEventListener('submit', saveSettings);
+  $('#sms-form').addEventListener('submit', sendTestSms);
   await Promise.all([loadStats(), loadOrders(), loadFarmers(), loadBands(), loadSettings(), loadAudit(),
-    loadMarket(), loadAlerts(), loadPayouts(), loadAgents()]);
+    loadMarket(), loadAlerts(), loadPayouts(), loadAgents(), loadForecast(), loadReviews(), loadSmsLog()]);
 }
 
 function showTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== name));
   if (name === 'audit') loadAudit();
+  if (name === 'forecast') loadForecast();
 }
 
 const refresh = () => Promise.all([loadStats(), loadAudit()]);
@@ -291,4 +294,51 @@ async function addAgent(e) {
     toast('এজেন্ট যোগ হয়েছে।');
     await loadAgents();
   } catch (err) { $('#agent-msg').replaceChildren(h('div', { class: 'alert error' }, errMsg(err))); }
+}
+
+// ---- Phase 3: demand forecast, reviews, SMS ----
+async function loadForecast() {
+  const { crops } = await api('/forecast');
+  $('#admin-forecast').replaceChildren(forecastTable(crops));
+}
+
+async function loadReviews() {
+  const { reviews } = await api('/admin/reviews');
+  $('#reviews tbody').replaceChildren(...(reviews.length ? reviews.map(r => h('tr', { class: r.hidden ? 'muted' : '' },
+    h('td', { class: 'small' }, date(r.createdAt)), h('td', {}, r.farmer), h('td', {}, r.cropBn),
+    h('td', {}, h('span', { class: 'stars' }, stars(r.rating))), h('td', {}, r.comment || '—'), h('td', { class: 'small' }, r.buyer),
+    h('td', {}, h('button', {
+      class: `btn small ${r.hidden ? 'secondary' : 'danger'}`,
+      onclick: async () => {
+        try {
+          await api(`/admin/reviews/${r.id}/hide`, { method: 'POST', body: { hidden: !r.hidden } });
+          toast(r.hidden ? 'রিভিউ আবার দেখানো হচ্ছে।' : 'রিভিউ লুকানো হয়েছে।');
+          await loadReviews();
+        } catch (err) { toast(errMsg(err), 'error'); }
+      },
+    }, r.hidden ? 'দেখান' : 'লুকান'))))
+    : [h('tr', {}, h('td', { colspan: '7', class: 'muted' }, 'এখনো কোনো রিভিউ নেই।'))]));
+}
+
+async function sendTestSms(e) {
+  e.preventDefault();
+  const text = $('#sms-text').value.trim();
+  if (!text) return;
+  const thread = $('#sms-thread');
+  thread.append(h('div', { class: 'in' }, text));
+  $('#sms-text').value = '';
+  try {
+    const r = await api('/admin/sms-sim', { method: 'POST', body: { phone: $('#sms-phone').value.trim(), text } });
+    thread.append(h('div', { class: 'out' }, r.reply));
+    await Promise.all([loadSmsLog(), loadStats()]);
+  } catch (err) { thread.append(h('div', { class: 'out' }, errMsg(err))); }
+  thread.scrollTop = thread.scrollHeight;
+}
+
+async function loadSmsLog() {
+  const { log } = await api('/admin/sms-log');
+  $('#sms-log tbody').replaceChildren(...(log.length ? log.map(l => h('tr', {},
+    h('td', { class: 'small' }, date(l.createdAt)), h('td', {}, l.phone), h('td', {}, h('code', {}, l.text)),
+    h('td', { class: 'small' }, l.reply), h('td', {}, h('span', { class: `badge ${l.ok ? 'ok' : 'warn'}` }, l.ok ? 'সফল' : 'হয়নি'))))
+    : [h('tr', {}, h('td', { colspan: '5', class: 'muted' }, 'এখনো কোনো SMS আসেনি।'))]));
 }

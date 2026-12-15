@@ -10,6 +10,7 @@ import orderRoutes from './routes/orders.js';
 import adminRoutes from './routes/admin.js';
 import hubRoutes from './routes/hub.js';
 import paymentRoutes from './routes/payments.js';
+import smsRoutes from './routes/sms.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -46,6 +47,7 @@ export function createApp(db) {
   app.use('/api/admin', adminRoutes(db));
   app.use('/api/hub', hubRoutes(db));
   app.use('/api/payments', paymentRoutes(db));
+  app.use('/api/sms', smsRoutes(db));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
 
   app.use(express.static(path.join(here, '..', 'public'), { extensions: ['html'] }));

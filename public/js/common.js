@@ -11,8 +11,39 @@ export const query = () => nav.query();
 
 // Each page module ends with page(init): it runs at once on a normal page; the demo router runs it instead.
 export function page(init) {
-  if (!globalThis.KB_DEMO) init();
+  if (!globalThis.KB_DEMO) { installable(); init(); }
   return init;
+}
+
+// ---- Installable app (PWA): service worker + an "install" button when the browser offers it ----
+let installEvent = null;
+let installSetUp = false;
+function installable() {
+  if (installSetUp) return;
+  installSetUp = true;
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* site still works without it */ });
+  globalThis.addEventListener?.('beforeinstallprompt', e => {
+    e.preventDefault();
+    installEvent = e;
+    document.getElementById('install-app')?.classList.remove('hidden');
+  });
+  globalThis.addEventListener?.('appinstalled', () => {
+    installEvent = null;
+    document.getElementById('install-app')?.classList.add('hidden');
+  });
+}
+
+function installButton() {
+  return h('button', {
+    class: `btn ghost small${installEvent ? '' : ' hidden'}`, id: 'install-app', title: 'ফোনে অ্যাপ হিসেবে রাখুন',
+    onclick: async () => {
+      if (!installEvent) return;
+      installEvent.prompt();
+      await installEvent.userChoice.catch(() => null);
+      installEvent = null;
+      document.getElementById('install-app')?.classList.add('hidden');
+    },
+  }, '📲 অ্যাপ');
 }
 
 export async function api(path, { method = 'GET', body } = {}) {
@@ -54,6 +85,8 @@ export const $ = sel => document.querySelector(sel);
 
 const bnNum = new Intl.NumberFormat('bn-BD', { maximumFractionDigits: 2 });
 export const num = n => bnNum.format(n);
+// "★★★★☆" for a 1-5 rating (rounded to the nearest star).
+export const stars = r => '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r));
 export const taka = n => `৳${bnNum.format(n)}`;
 export const kg = n => `${bnNum.format(n)} কেজি`;
 export function date(s) {
@@ -137,6 +170,10 @@ export function errMsg(err) {
     crop_exists: 'এই ফসল আগেই আছে।',
     invalid_limit: 'দৈনিক সীমা ১ থেকে ১০০০ কেজির মধ্যে দিন।',
     invalid_category: 'ধরন বেছে নিন।',
+    not_delivered: 'ডেলিভারি হওয়ার পর রিভিউ দেওয়া যায়।',
+    invalid_rating: '১ থেকে ৫ তারা বেছে নিন।',
+    already_reviewed: 'এই পণ্যের রিভিউ আগেই দিয়েছেন।',
+    nothing_delivered: 'এই পণ্য হাবে নেওয়া হয়নি, তাই রিভিউ দেওয়া যাবে না।',
   };
   return m[err.message] || 'কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন।';
 }
@@ -219,7 +256,7 @@ export async function header(active) {
   const bar = h('div', { class: 'bar' },
     h('a', { class: 'brand', href: '/' }, h('span', { class: 'brand-mark' }, 'কৃ'), 'কৃষক বাজার'),
     h('nav', { class: 'nav' }, links.map(([href, text, key]) => h('a', { href, class: key === active ? 'active' : null }, text))),
-    h('div', { class: 'userbox' }, right));
+    h('div', { class: 'userbox' }, installButton(), right));
   document.querySelector('.site-header').replaceChildren(bar);
 
   const cartBtn = document.getElementById('open-cart');

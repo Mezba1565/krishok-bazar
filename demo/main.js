@@ -14,11 +14,12 @@ import about from '../public/js/about.js';
 import verify from '../public/js/verify.js';
 import pay from '../public/js/pay.js';
 import hub from '../public/js/hub.js';
+import profile from '../public/js/profile.js';
 
-// v2: Phase 2 demo data (hub agents, payments). Older saved demos start fresh.
-const DB_KEY = 'kb_demo_db_v2';
-const COOKIE_KEY = 'kb_demo_cookie_v2';
-const OLD_KEYS = ['kb_demo_db_v1', 'kb_demo_cookie_v1'];
+// v3: Phase 3 demo data (order history, reviews). Older saved demos start fresh.
+const DB_KEY = 'kb_demo_db_v3';
+const COOKIE_KEY = 'kb_demo_cookie_v3';
+const OLD_KEYS = ['kb_demo_db_v1', 'kb_demo_cookie_v1', 'kb_demo_db_v2', 'kb_demo_cookie_v2'];
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -83,6 +84,7 @@ const VIEWS = {
   '/verify': { hash: 'verify', tpl: 'v-verify', init: verify },
   '/pay': { hash: 'pay', tpl: 'v-pay', init: pay },
   '/hub': { hash: 'hub', tpl: 'v-hub', init: hub },
+  '/profile': { hash: 'profile', tpl: 'v-profile', init: profile },
 };
 const byHash = Object.fromEntries(Object.entries(VIEWS).map(([p, v]) => [v.hash, p]));
 let state = { path: '/', query: new URLSearchParams() };
@@ -91,6 +93,7 @@ function render() {
   const view = VIEWS[state.path] || VIEWS['/'];
   const tpl = document.getElementById(view.tpl);
   document.getElementById('app').replaceChildren(tpl.content.cloneNode(true));
+  document.querySelectorAll('.toast').forEach(t => t.remove()); // a message belongs to the page it came from
   window.scrollTo(0, 0);
   view.init();
 }
@@ -99,9 +102,17 @@ function go(url) {
   const u = new URL(url, 'https://demo.local');
   const path = u.pathname === '/index.html' ? '/' : u.pathname;
   state = { path: VIEWS[path] ? path : '/', query: u.searchParams };
-  const hash = VIEWS[state.path].hash;
+  const q = state.query.toString();
+  const hash = VIEWS[state.path].hash + (q ? `?${q}` : ''); // the query rides in the hash, so a reload keeps it
   if (location.hash.slice(1) === hash) render();
   else location.hash = hash; // hashchange renders
+}
+
+// "#profile?id=3" -> { path: '/profile', query: id=3 }
+function fromHash() {
+  const [name, q = ''] = location.hash.slice(1).split('?');
+  const path = byHash[name];
+  return path ? { path, query: new URLSearchParams(q) } : null;
 }
 
 nav.go = go;
@@ -109,9 +120,9 @@ nav.query = () => state.query;
 nav.path = () => state.path;
 
 window.addEventListener('hashchange', () => {
-  const path = byHash[location.hash.slice(1)];
-  if (!path) return;
-  if (path !== state.path) state = { path, query: new URLSearchParams() };
+  const next = fromHash();
+  if (!next) return;
+  state = next;
   render();
 });
 
@@ -120,7 +131,7 @@ document.addEventListener('click', e => {
   if (!a) return;
   const href = a.getAttribute('href');
   if (href.startsWith('/')) { e.preventDefault(); go(href); }
-  else if (href.startsWith('#') && document.getElementById(href.slice(1)) && !byHash[href.slice(1)]) {
+  else if (href.startsWith('#') && document.getElementById(href.slice(1)) && !byHash[href.slice(1).split('?')[0]]) {
     e.preventDefault();
     document.getElementById(href.slice(1)).scrollIntoView({ behavior: 'smooth' });
   }
@@ -147,8 +158,7 @@ async function start() {
     go('/');
   });
 
-  const path = byHash[location.hash.slice(1)] || '/';
-  state = { path, query: new URLSearchParams() };
+  state = fromHash() || { path: '/', query: new URLSearchParams() };
   render();
 }
 

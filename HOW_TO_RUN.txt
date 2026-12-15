@@ -17,7 +17,7 @@ Prothombar chalale demo data nijei add hoy. Login:
    Admin         : 01700000000 / admin1234
 
 Onno command:
-   npm test       -> 22 ta automatic test chalabe
+   npm test       -> 27 ta automatic test chalabe
    npm run seed   -> database muche notun kore demo data
 
 Bondho korte terminal e Ctrl + C.
@@ -25,3 +25,8 @@ Bondho korte terminal e Ctrl + C.
 Notun (Phase 2): notun kreta register korle phone code lage. Development e
 asol SMS jay na, code screen e o terminal e dekhay. bKash/Nagad ekhon test
 (sandbox) payment, kono asol taka kate na.
+
+Notun (Phase 3): delivery howar por kreta rating dite pare, krishok er
+profile page, SMS diye fosol list (admin panel er SMS tab e try korun:
+LIST tomato 50 40), demand forecast (krishok dashboard), ar phone e app
+hishebe install (browser er "Install" / "Add to Home screen").

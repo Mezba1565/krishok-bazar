@@ -216,3 +216,31 @@ textarea.csv { font-family: ui-monospace, Consolas, monospace; font-size: .85rem
   table.stack td.act { align-self: end; }
   table.stack input { width: 100%; }
 }
+
+/* Phase 3: ratings, reviews, farmer profile, demand forecast */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.stars { color: var(--amber-600); letter-spacing: 1px; }
+.stars-mini { font-size: .8rem; font-weight: 600; color: var(--amber-600); background: var(--amber-100); border-radius: 999px; padding: 1px 8px; white-space: nowrap; text-decoration: none; }
+.farmer-line a { color: inherit; }
+.rating-big { font-size: 1.6rem; font-weight: 700; margin: 4px 0; }
+.star-row { display: grid; grid-template-columns: 36px 1fr 30px; gap: 8px; align-items: center; margin: 4px 0; }
+.star-row .track { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.star-row .fill { display: block; height: 100%; background: var(--amber-600); }
+.review { border-top: 1px solid var(--line); padding: 10px 0; }
+.review p { margin: 4px 0 0; }
+.review-box { background: var(--green-50); border-radius: 10px; padding: 10px 12px; margin: 10px 0; display: grid; gap: 8px; }
+.review-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.review-form input { flex: 1 1 180px; }
+.star-btn { background: none; border: 0; font-size: 1.4rem; color: var(--line); cursor: pointer; padding: 0 1px; line-height: 1; }
+.star-btn.on, .star-btn:hover { color: var(--amber-600); }
+.spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 26px; vertical-align: middle; }
+.spark span { width: 6px; background: var(--green-600); border-radius: 2px 2px 0 0; min-height: 1px; opacity: .55; }
+.spark span:last-child { opacity: 1; }
+.sms-help code { background: var(--green-50); padding: 1px 6px; border-radius: 4px; }
+.sms-phone { max-width: 260px; margin: 0 auto; background: #1b2420; border-radius: 22px; padding: 14px; }
+.sms-thread { background: #f3f5f4; border-radius: 12px; min-height: 220px; max-height: 360px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.sms-thread .in, .sms-thread .out { max-width: 85%; padding: 6px 10px; border-radius: 12px; font-size: .85rem; word-break: break-word; }
+.sms-thread .in { align-self: flex-end; background: var(--green-600); color: #fff; }
+.sms-thread .out { align-self: flex-start; background: #fff; border: 1px solid var(--line); }
+.sms-phone form { display: flex; gap: 6px; margin-top: 8px; }
+.sms-phone input { flex: 1; min-width: 0; }

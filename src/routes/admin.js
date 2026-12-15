@@ -8,6 +8,7 @@ import { cancelOrder } from './orders.js';
 import { hashPassword, PHONE_RE } from '../auth.js';
 import { importPrices } from '../marketPrices.js';
 import { DISTRICTS } from '../districts.js';
+import { handleSms } from '../smsCommands.js';
 
 // Admin moves: confirm or cancel. Pickup happens through the hub check, delivery through the buyer's code (routes/hub.js).
 const NEXT_STATUS = {
@@ -265,6 +266,41 @@ export default function adminRoutes(db) {
     if (!result.changes) return res.status(404).json({ error: 'not_found' });
     audit(db, req.user.id, 'alert_resolve', { alertId: Number(req.params.id), note: req.body.note || undefined });
     res.json({ ok: true });
+  });
+
+  // ---- Reviews: admin can hide abusive ones (kept for the record, not deleted) ----
+  r.get('/reviews', (_req, res) => {
+    const rows = db.prepare(`
+      SELECT r.*, b.name AS buyer_name, f.name AS farmer_name, c.name_bn
+      FROM reviews r JOIN users b ON b.id = r.buyer_id JOIN users f ON f.id = r.farmer_id
+      JOIN order_items i ON i.id = r.order_item_id JOIN crops c ON c.id = i.crop_id
+      ORDER BY r.id DESC LIMIT 200`).all();
+    res.json({
+      reviews: rows.map(r => ({
+        id: r.id, orderId: r.order_id, rating: r.rating, comment: r.comment, hidden: Boolean(r.hidden),
+        buyer: r.buyer_name, farmer: r.farmer_name, cropBn: r.name_bn, createdAt: r.created_at,
+      })),
+    });
+  });
+
+  r.post('/reviews/:id/hide', (req, res) => {
+    const hidden = req.body.hidden === false ? 0 : 1;
+    const result = db.prepare('UPDATE reviews SET hidden = ? WHERE id = ?').run(hidden, Number(req.params.id));
+    if (!result.changes) return res.status(404).json({ error: 'not_found' });
+    audit(db, req.user.id, hidden ? 'review_hide' : 'review_show', { reviewId: Number(req.params.id) });
+    res.json({ ok: true });
+  });
+
+  // ---- SMS: try farmer SMS commands without a gateway, and read the log ----
+  r.post('/sms-sim', async (req, res) => {
+    const phone = String(req.body.phone || '').trim();
+    if (!PHONE_RE.test(phone)) return res.status(400).json({ error: 'invalid_phone' });
+    res.json(await handleSms(db, phone, req.body.text));
+  });
+
+  r.get('/sms-log', (_req, res) => {
+    const rows = db.prepare('SELECT * FROM sms_log ORDER BY id DESC LIMIT 100').all();
+    res.json({ log: rows.map(l => ({ id: l.id, phone: l.phone, text: l.text, reply: l.reply, ok: Boolean(l.ok), createdAt: l.created_at })) });
   });
 
   r.get('/audit', (_req, res) => {

@@ -1,5 +1,5 @@
 // Buyer's orders: status timeline, where each taka went, cancel while pending.
-import { api, h, $, taka, num, date, guard, errMsg, toast, STATUS, timeline, query, page, go, PAYMENT, METHOD } from './common.js';
+import { api, h, $, taka, num, date, guard, errMsg, toast, STATUS, timeline, query, page, go, PAYMENT, METHOD, stars } from './common.js';
 
 export default page(init);
 
@@ -59,6 +59,7 @@ function orderCard(o) {
     o.finalTotal !== null && o.finalTotal !== o.total
       ? h('p', { class: 'small' }, `হাবে কম মাল নেওয়া হয়েছে, আপনি শুধু নেওয়া কেজির দাম দেবেন (অর্ডারের সময় ছিল ${taka(o.total)})।${o.refundTotal ? ` ${taka(o.refundTotal)} ফেরত দেওয়া হয়েছে।` : ''}`)
       : o.refundTotal ? h('p', { class: 'small' }, `${taka(o.refundTotal)} ফেরত দেওয়া হয়েছে।`) : null,
+    o.status === 'delivered' ? reviewBox(o) : null,
     h('p', { class: 'small muted' }, `ঠিকানা: ${o.deliveryAddress}`),
     o.paymentStatus === 'unpaid' && o.status === 'pending' ? h('button', {
       class: 'btn small',
@@ -74,4 +75,40 @@ function orderCard(o) {
         catch (err) { toast(errMsg(err), 'error'); }
       },
     }, 'অর্ডার বাতিল করুন') : null);
+}
+
+// After delivery the buyer can rate each line once. Only delivered buyers can review, so reviews are real.
+function reviewBox(o) {
+  const items = o.items.filter(i => i.acceptedKg !== 0);
+  if (!items.length) return null;
+  return h('div', { class: 'review-box' },
+    h('strong', { class: 'small' }, 'কৃষকের মাল কেমন ছিল?'),
+    items.map(i => i.review
+      ? h('div', { class: 'small' }, `${i.cropBn} (${i.farmerName}): `, h('span', { class: 'stars' }, stars(i.review.rating)),
+        i.review.comment ? ` "${i.review.comment}"` : '')
+      : reviewForm(o, i)));
+}
+
+function reviewForm(o, i) {
+  let rating = 0;
+  const btns = [1, 2, 3, 4, 5].map(n => h('button', {
+    type: 'button', class: 'star-btn', 'aria-label': `${num(n)} তারা`,
+    onclick: () => { rating = n; btns.forEach((b, k) => b.classList.toggle('on', k < n)); },
+  }, '★'));
+  const comment = h('input', { type: 'text', maxlength: '300', placeholder: 'মন্তব্য (ইচ্ছা হলে)', 'aria-label': 'মন্তব্য' });
+  return h('div', { class: 'review-form' },
+    h('span', { class: 'small' }, `${i.cropBn} (${i.farmerName})`),
+    h('span', { class: 'star-pick', role: 'group', 'aria-label': 'রেটিং' }, btns),
+    comment,
+    h('button', {
+      class: 'btn small',
+      onclick: async () => {
+        if (!rating) return toast('তারা বেছে নিন', 'error');
+        try {
+          await api(`/orders/${o.id}/reviews`, { method: 'POST', body: { item_id: i.id, rating, comment: comment.value } });
+          toast('ধন্যবাদ! আপনার রিভিউ কৃষকের প্রোফাইলে দেখা যাবে।');
+          await load();
+        } catch (err) { toast(errMsg(err), 'error'); }
+      },
+    }, 'রিভিউ দিন'));
 }

@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>কৃষক ড্যাশবোর্ড | কৃষক বাজার</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#12391f">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/style.css">
   <script type="module" src="/js/farmer.js"></script>
 </head>
@@ -60,6 +63,12 @@
     </div>
 
     <section class="panel">
+      <h2>আগামী সপ্তাহের চাহিদা (অনুমান)</h2>
+      <p class="small muted">গত ৮ সপ্তাহে শহরের ক্রেতারা কোন ফসল কত কেজি অর্ডার করেছেন, তার ধারা দেখে আগামী ৭ দিনের অনুমান। কোন ফসল তুলবেন আর কতটা বিক্রিতে দেবেন, তা ঠিক করতে কাজে লাগবে। এটা অনুমান, নিশ্চয়তা নয়।</p>
+      <div id="forecast"><div class="empty">লোড হচ্ছে...</div></div>
+    </section>
+
+    <section class="panel">
       <h2>আমার ফসলের অর্ডার</h2>
       <p class="small muted">অর্ডার জেলা হাব সংগ্রহ করে শহরে পৌঁছে দেয়। ডেলিভারি হলে আপনার টাকা "পেয়েছেন" ঘরে যোগ হয়।</p>
       <div class="table-wrap">
@@ -79,6 +88,20 @@
           <tbody></tbody>
         </table>
       </div>
+    </section>
+    <section class="panel sms-help">
+      <h2>স্মার্টফোন ছাড়া SMS দিয়ে বিক্রি</h2>
+      <p class="small muted">সাধারণ মোবাইল থেকে আপনার নিবন্ধিত নম্বরে কৃষক বাজারের নম্বরে SMS পাঠান। ইংরেজি বা বাংলা দুটোই চলে।</p>
+      <table class="data">
+        <tbody>
+          <tr><td><code>LIST tomato 50 40</code><br><code>বিক্রি টমেটো ৫০ ৪০</code></td><td>৫০ কেজি টমেটো, কেজি ৪০ টাকায় বিক্রিতে দিন</td></tr>
+          <tr><td><code>PRICE 23 42</code> / <code>দাম ২৩ ৪২</code></td><td>২৩ নম্বর পণ্যের দাম বদলান</td></tr>
+          <tr><td><code>STOCK 23 30</code> / <code>মজুদ ২৩ ৩০</code></td><td>মজুদ বদলান (কেজি)</td></tr>
+          <tr><td><code>STOP 23</code> / <code>START 23</code></td><td>বিক্রি বন্ধ বা আবার চালু</td></tr>
+          <tr><td><code>MY</code> / <code>আমার</code></td><td>আমার চালু পণ্য ও তাদের ID</td></tr>
+          <tr><td><code>RATE tomato</code> / <code>দর টমেটো</code></td><td>আজকের ন্যায্য দামের সীমা ও বাজারদর</td></tr>
+        </tbody>
+      </table>
     </section>
   </main>
 </body>

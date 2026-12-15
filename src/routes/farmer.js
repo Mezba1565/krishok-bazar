@@ -1,12 +1,10 @@
 // Farmer endpoints: own listings, orders that include the farmer's produce, earnings.
 import { Router } from 'express';
 import { requireRole } from '../auth.js';
-import { audit, getSettings } from '../db.js';
-import { checkBand, normaliseKg, toPaisa, toTaka } from '../pricing.js';
+import { getSettings } from '../db.js';
+import { toPaisa, toTaka } from '../pricing.js';
 import { productOut, PRODUCT_SELECT, lineParts, effective } from '../serialize.js';
-import { recordPrice } from '../alerts.js';
-
-const MAX_STOCK_KG = 100000;
+import { createListing, updateListing } from '../listings.js';
 
 export default function farmerRoutes(db) {
   const r = Router();
@@ -19,61 +17,21 @@ export default function farmerRoutes(db) {
   });
 
   r.post('/products', (req, res) => {
-    const crop = db.prepare('SELECT * FROM crops WHERE id = ?').get(Number(req.body.crop_id));
-    if (!crop) return res.status(400).json({ error: 'invalid_crop' });
-
-    const price = toPaisa(req.body.price);
-    const band = checkBand(price, crop);
-    if (!band.ok) return res.status(400).json(bandError(band));
-
-    const qty = normaliseKg(req.body.quantity_kg);
-    if (!qty || qty > MAX_STOCK_KG) return res.status(400).json({ error: 'invalid_quantity' });
-
-    const harvest = validDate(req.body.harvest_date);
-    if (req.body.harvest_date && !harvest) return res.status(400).json({ error: 'invalid_date' });
-    const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 300) : null;
-
-    const { lastInsertRowid } = db.prepare(`
-      INSERT INTO products (farmer_id, crop_id, price, quantity_kg, harvest_date, district, description)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(req.user.id, crop.id, price, qty, harvest, req.user.district, description || null);
-    audit(db, req.user.id, 'product_create', { productId: Number(lastInsertRowid), crop: crop.name_en, price: toTaka(price), qty });
-    recordPrice(db, { id: Number(lastInsertRowid), farmer_id: req.user.id, crop_id: crop.id, district: req.user.district, price }, null);
-
-    const row = db.prepare(`${PRODUCT_SELECT} WHERE p.id = ?`).get(lastInsertRowid);
-    res.status(201).json({ product: productOut(row, getSettings(db)) });
+    const product = createListing(db, req.user, {
+      cropId: req.body.crop_id, price: toPaisa(req.body.price), quantityKg: req.body.quantity_kg,
+      harvestDate: req.body.harvest_date, description: req.body.description,
+    });
+    res.status(201).json({ product });
   });
 
   r.patch('/products/:id', (req, res) => {
-    const p = db.prepare(`${PRODUCT_SELECT} WHERE p.id = ? AND p.farmer_id = ?`).get(Number(req.params.id), req.user.id);
-    if (!p) return res.status(404).json({ error: 'not_found' });
-
-    const next = { price: p.price, quantity_kg: p.quantity_kg, status: p.status, description: p.description };
-    if (req.body.price !== undefined) {
-      next.price = toPaisa(req.body.price);
-      const band = checkBand(next.price, { band_min: p.band_min, band_max: p.band_max });
-      if (!band.ok) return res.status(400).json(bandError(band));
-    }
-    if (req.body.quantity_kg !== undefined) {
-      const n = Number(req.body.quantity_kg);
-      if (!Number.isFinite(n) || n < 0 || n > MAX_STOCK_KG) return res.status(400).json({ error: 'invalid_quantity' });
-      next.quantity_kg = Math.round(n * 10) / 10;
-    }
-    if (req.body.status !== undefined) {
-      if (!['active', 'paused'].includes(req.body.status)) return res.status(400).json({ error: 'invalid_status' });
-      next.status = req.body.status;
-    }
-    if (typeof req.body.description === 'string') next.description = req.body.description.trim().slice(0, 300) || null;
-
-    db.prepare(`
-      UPDATE products SET price = ?, quantity_kg = ?, status = ?, description = ?, updated_at = datetime('now')
-      WHERE id = ?`).run(next.price, next.quantity_kg, next.status, next.description, p.id);
-    if (next.price !== p.price) {
-      audit(db, req.user.id, 'price_change', { productId: p.id, from: toTaka(p.price), to: toTaka(next.price) });
-      recordPrice(db, { ...p, price: next.price }, p.price);
-    }
-    const row = db.prepare(`${PRODUCT_SELECT} WHERE p.id = ?`).get(p.id);
-    res.json({ product: productOut(row, getSettings(db)) });
+    const changes = {
+      price: req.body.price !== undefined ? toPaisa(req.body.price) : undefined,
+      quantityKg: req.body.quantity_kg,
+      status: req.body.status,
+      description: req.body.description,
+    };
+    res.json({ product: updateListing(db, req.user, req.params.id, changes) });
   });
 
   // Order lines with this farmer's produce. The buyer's phone is not shared: the hub handles delivery.
@@ -124,6 +82,8 @@ export default function farmerRoutes(db) {
       activeListings: listings,
       verified: Boolean(req.user.verified),
       phoneVerified: Boolean(req.user.phone_verified),
+      ...ratingOf(db, req.user.id),
+      farmerId: req.user.id,
     });
   });
 
@@ -140,12 +100,7 @@ export default function farmerRoutes(db) {
   return r;
 }
 
-function bandError(band) {
-  return { error: band.reason, min: band.min && toTaka(band.min), max: band.max && toTaka(band.max) };
-}
-
-function validDate(v) {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
-  const d = new Date(`${v}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? null : v;
+function ratingOf(db, farmerId) {
+  const r = db.prepare('SELECT ROUND(AVG(rating), 1) AS avg, COUNT(*) AS n FROM reviews WHERE farmer_id = ? AND hidden = 0').get(farmerId);
+  return { rating: r.avg, reviewCount: r.n };
 }
